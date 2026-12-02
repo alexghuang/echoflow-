@@ -13,7 +13,9 @@
 var TESSERACT_CDN_URL = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
 var TESSERACT_WORKER_URL = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/worker.min.js';
 var TESSERACT_CORE_URL = 'https://cdn.jsdelivr.net/npm/tesseract.js-core@5/tesseract-core-simd.wasm.js';
-var TESSERACT_LANG_URL = 'https://tessdata.projectnaptha.com/4.0.0';
+var TESSERACT_LANG_URL = 'https://cdn.jsdelivr.net/gh/naptha/tessdata@gh-pages/4.0.0';
+
+  //var TESSERACT_LANG_URL = 'https://tessdata.projectnaptha.com/4.0.0';
 
   // 8 大欧亚语种配置映射
   var LANG_CONFIG = {
