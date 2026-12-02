@@ -12,7 +12,7 @@
     // 全球 Anycast CDN 加速路径（Tesseract.js v5 + tessdata_fast 8 语种模型）
 var TESSERACT_CDN_URL = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
 
-var TESSERACT_LANG_URL = 'https://cdn.jsdelivr.net/gh/naptha/tessdata@gh-pages/4.0.0';
+var TESSERACT_LANG_URL = 'https://fastly.jsdelivr.net/gh/naptha/tessdata@gh-pages/4.0.0_fast';
 
   //var TESSERACT_LANG_URL = 'https://tessdata.projectnaptha.com/4.0.0';
 
@@ -824,6 +824,40 @@ var TESSERACT_LANG_URL = 'https://cdn.jsdelivr.net/gh/naptha/tessdata@gh-pages/4
     updateOcrStageUI();
   };
 
+    function preprocessOcrImage(file) {
+    return new Promise(function (resolve) {
+      var img = new Image();
+      var url = URL.createObjectURL(file);
+      img.onload = function () {
+        URL.revokeObjectURL(url);
+        var maxSide = 1600;
+        var w = img.naturalWidth || img.width;
+        var h = img.naturalHeight || img.height;
+        if (w > maxSide || h > maxSide) {
+          var scale = maxSide / Math.max(w, h);
+          w = Math.round(w * scale);
+          h = Math.round(h * scale);
+        }
+        var canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        var ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        canvas.toBlob(function (blob) {
+          resolve(blob || file);
+        }, 'image/jpeg', 0.92);
+      };
+      img.onerror = function () {
+        URL.revokeObjectURL(url);
+        resolve(file);
+      };
+      img.src = url;
+    });
+  }
+
+
   async function processOcrImageFile(file) {
     if (!file || ocrIsRecognizing) return;
     ocrIsRecognizing = true;
@@ -856,21 +890,24 @@ var TESSERACT_LANG_URL = 'https://cdn.jsdelivr.net/gh/naptha/tessdata@gh-pages/4
             var worker = await TesseractLib.createWorker(ocrLang, 1, {
         workerBlobURL: true,
         langPath: TESSERACT_LANG_URL,
-        logger: function (m) {
-
-          if (!m || typeof m.progress !== 'number') return;
-          var pct = Math.max(5, Math.min(100, Math.round(m.progress * 100)));
+                logger: function (m) {
+          if (!m) return;
+          var pct = typeof m.progress === 'number'
+            ? Math.max(5, Math.min(100, Math.round(m.progress * 100)))
+            : 5;
           if (progressFill) progressFill.style.width = pct + '%';
-          var msgKey = (m.status === 'recognizing text')
-            ? 'ocrProgressRecognizing'
-            : 'ocrProgressLoadingEngine';
-          var textMsg = t(msgKey, { pct: pct });
+          var statusDesc = m.status || 'loading';
+          var textMsg = statusDesc + ' ... ' + pct + '%';
           if (progressText) progressText.textContent = textMsg;
           if (badge) badge.textContent = textMsg;
         }
+
       });
 
-      var ret = await worker.recognize(file);
+        var processedBlob = await preprocessOcrImage(file);
+      
+      var ret = await worker.recognize(processedBlob);
+
       await worker.terminate();
 
       var cleaned = cleanOcrExtractedText(ret && ret.data ? ret.data.text : '', ocrLang);
