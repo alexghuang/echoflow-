@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title data-i18n="pageTitle">EchoFlow - Audio Shadowing, TTS & OCR Studio</title>
+   <meta name="description" content="Free browser-based audio shadowing and sentence looping studio. Auto-slices audio waveforms by silence, adds customizable shadowing pause timers, supports multi-language TTS &amp; photo OCR—100% local, zero uploads, no sign-up." />
+  <meta name="keywords" content="audio shadowing tool, sentence loop player, language learning shadowing, speech shadowing practice, browser audio slicer, TTS shadowing, photo OCR reading" />
+  <meta name="robots" content="index, follow" />
+  <link rel="canonical" href="https://echoflow.alexghuang.com/" />
+
+  <!-- Open Graph / 社交分享预览卡片 -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="EchoFlow" />
+  <meta property="og:title" content="EchoFlow - Free Audio Shadowing &amp; Sentence Loop Studio" />
+  <meta property="og:description" content="Practice language shadowing in your browser: automatic silence slicing, smart pause timers, text TTS, and photo OCR. 100% local &amp; privacy-first." />
+  <meta property="og:url" content="https://echoflow.alexghuang.com/" />
+
+  
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <div class="brand-icon">🎧</div>
+        <h1 data-i18n="appTitle">EchoFlow</h1>
+        <span class="brand-badge" data-i18n="appSubtitle">Audio Shadowing & Reading Studio</span>
+      </div>
+      <button type="button" class="lang-btn" id="langToggleBtn" onclick="window.EchoI18n && window.EchoI18n.toggleLanguage()" title="Switch Language (English / 中文)">EN / 中</button>
+      <button type="button" class="theme-btn" id="themeToggleBtn" onclick="toggleTheme()" title="Toggle Light / Dark Healing Theme">🌙</button>
+    </header>
+
+    <!-- 三模式分段控制器 -->
+    <nav class="segmented-tabs" id="modeTabs" role="tablist" aria-label="EchoFlow Modes">
+      <button type="button" class="seg-tab-btn active" id="tabBtnAudio" data-tab="audio" role="tab" aria-selected="true" onclick="switchModeTab('audio')">
+        <span data-i18n="tabAudioTitle">Audio</span>
+      </button>
+      <button type="button" class="seg-tab-btn" id="tabBtnTts" data-tab="tts" role="tab" aria-selected="false" onclick="switchModeTab('tts')">
+        <span data-i18n="tabTtsTitle">Text TTS</span>
+      </button>
+      <button type="button" class="seg-tab-btn" id="tabBtnOcr" data-tab="ocr" role="tab" aria-selected="false" onclick="switchModeTab('ocr')">
+        <span data-i18n="tabOcrTitle">Photo OCR</span>
+      </button>
+    </nav>
+
+    <!-- Tab 1: 导音频（声波断句跟读） -->
+    <section class="tab-panel active" id="panelAudio" role="tabpanel" aria-labelledby="tabBtnAudio">
+      <div class="upload-box" id="dropZone" onclick="triggerFileSelect()">
+        <p data-i18n="uploadTitle">📂 Tap or Drop English Audio Files (Multi-select)</p>
+        <small data-i18n="uploadDesc">Supports MP3 / WAV / M4A / AAC / ZIP · 100% local waveform silence slicing</small>
+        <input type="file" id="fileInput" multiple style="display:none;" />
+      </div>
+
+      <div class="grid">
+        <!-- 左侧：播放列表与列表循环模式 -->
+        <div class="card">
+          <div class="card-title">
+            <span><span data-i18n="playlistTitle">📋 Playlist</span> (<span id="trackCount">0</span>)</span>
+            <div class="card-title-actions">
+              <button type="button" class="btn-sec btn-mini" onclick="openBatchModal()" data-i18n="batchLoopBtn">📝 Batch Loops</button>
+              <button type="button" class="btn-sec btn-mini btn-danger-soft" onclick="clearPlaylist()" data-i18n="clearPlaylistBtn">Clear</button>
+            </div>
+          </div>
+
+          <div class="list-mode-bar" id="listModeBar">
+            <button type="button" class="list-mode-btn active" data-mode="list_loop" data-i18n="listModeLoop">🔁 List Loop</button>
+            <button type="button" class="list-mode-btn" data-mode="shuffle" data-i18n="listModeShuffle">🔀 Shuffle</button>
+            <button type="button" class="list-mode-btn" data-mode="once" data-i18n="listModeOnce">⏹ Stop After</button>
+          </div>
+
+          <div class="playlist" id="playlistEl">
+            <div class="empty-tip" data-i18n="playlistEmpty">No audio yet. Import files above to start.</div>
+          </div>
+        </div>
+
+        <!-- 右侧：断句灵敏度控制与声波切片列表 -->
+        <div class="card">
+          <div class="controls-grid single-col">
+            <div class="control-group">
+              <label data-i18n="sliceModeLabel">✂️ Slicing Sensitivity</label>
+              <div class="pill-group" id="modeGroup">
+                <button type="button" class="pill-btn active" data-val="auto" data-i18n="sliceAuto">Smart Slice</button>
+                <button type="button" class="pill-btn" data-val="compact" data-i18n="sliceCompact">Short</button>
+                <button type="button" class="pill-btn" data-val="loose" data-i18n="sliceLoose">Long</button>
+                <button type="button" class="pill-btn" data-val="timed" data-i18n="sliceTimed">Timed Smart</button>
+                <button type="button" class="pill-btn" data-val="whole" data-i18n="sliceWhole">Full Track</button>
+              </div>
+              <div class="custom-sec-bar" id="customSecBar">
+                <span class="sec-hint" data-i18n="customSecHint">Target duration (auto-snap to pause):</span>
+                <div class="loop-stepper">
+                  <button type="button" class="step-btn" onclick="stepTargetSec(-1)" aria-label="Decrease seconds">−</button>
+                  <input type="number" id="targetSecInput" class="loop-num-input" min="3" max="120" value="15" onchange="onTargetSecChange(this.value)" />
+                  <button type="button" class="step-btn" onclick="stepTargetSec(1)" aria-label="Increase seconds">+</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="segment-header">
+            <span class="card-title" style="margin:0;">
+              <span data-i18n="segListTitle">🌊 Waveform Sentences</span>
+              (<span id="segCount">0</span><span data-i18n="segUnit"></span>)
+            </span>
+            <div class="card-title-actions">
+              <button type="button" class="btn-sec btn-mini" onclick="openTextModal()" data-i18n="btnPasteTranscript">📄 Transcript</button>
+              <button type="button" class="btn-sec btn-mini" id="onlyStarBtn" onclick="toggleOnlyStarred()" data-i18n="btnOnlyStarOff">☆ Starred Only</button>
+              <button type="button" class="btn-sec btn-mini" onclick="exportStarredNotes()" data-i18n="btnExportStar">💾 Export Stars</button>
+            </div>
+          </div>
+
+          <div style="color: var(--text-sub); font-size: 12px; margin-bottom: 8px;" data-i18n="segListHint">Tap any sentence card below to start shadowing loop</div>
+
+          <div class="segment-list" id="segmentListEl">
+            <div class="empty-tip" data-i18n="segListEmpty">Slices will appear here after importing audio</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 2: 贴文字朗读 (Text TTS) -->
+    <section class="tab-panel" id="panelTts" role="tabpanel" aria-labelledby="tabBtnTts">
+      <div class="grid">
+        <div class="card">
+          <div class="card-title">
+            <span data-i18n="ttsCardTitle">✍️ Paste English Text for Shadowing</span>
+            <div class="card-title-actions">
+              <button type="button" class="btn-sec btn-mini" onclick="pasteTextToTts()" data-i18n="ttsBtnPaste">📋 Paste</button>
+              <button type="button" class="btn-sec btn-mini" onclick="loadSampleTtsText()" data-i18n="ttsBtnSample">✨ Sample</button>
+              <button type="button" class="btn-sec btn-mini btn-danger-soft" onclick="clearTtsInput()" data-i18n="ttsBtnClear">Clear</button>
+            </div>
+          </div>
+
+          <div class="tts-layout">
+            <textarea id="ttsInputArea" class="tts-textarea" data-i18n-placeholder="ttsPlaceholder" placeholder="Paste or type any English paragraph, article, or dialogue here. Smart splitter handles Mr./Dr./U.S. safely..."></textarea>
+
+              <div class="tts-toolbar">
+              <div class="tts-select-group">
+                <label for="ttsLangSelect" style="font-size:12px;font-weight:600;color:var(--text-sub);" data-i18n="ttsLangLabel">🌐 Language:</label>
+                <select id="ttsLangSelect" class="tts-select" onchange="onTtsLangChange(this.value)">
+                  <option value="en">English (英语)</option>
+                  <option value="zh">中文 (Chinese)</option>
+                  <option value="ja">日本語 (日语)</option>
+                  <option value="ko">한국어 (韩语)</option>
+                  <option value="fr">Français (法语)</option>
+                  <option value="de">Deutsch (德语)</option>
+                  <option value="it">Italiano (意大利语)</option>
+                  <option value="es">Español (西班牙语)</option>
+                </select>
+              </div>
+              <div class="tts-select-group">
+                <label for="ttsVoiceSelect" style="font-size:12px;font-weight:600;color:var(--text-sub);" data-i18n="ttsVoiceLabel">🎙️ Voice:</label>
+                <select id="ttsVoiceSelect" class="tts-select" onchange="onTtsVoiceChange(this.value)">
+                  <option value="" data-i18n="ttsVoiceDefault">System Default</option>
+                </select>
+              </div>
+            </div>
+
+
+            <button type="button" class="btn-main" style="width:100%;" onclick="buildTtsSentenceCards()" data-i18n="ttsGenerateBtn">🪄 Generate Shadowing List</button>
+          </div>
+        </div>
+
+                <div class="card">
+          <div class="segment-header">
+            <span class="card-title" style="margin:0;">
+              <span data-i18n="ttsListTitle">📖 Sentence Cards</span>
+              (<span id="ttsSentenceCount">0</span>)
+            </span>
+            <div class="card-title-actions">
+              <button type="button" class="btn-sec btn-mini" id="ttsOnlyStarBtn" onclick="toggleTtsOnlyStarred()" data-i18n="btnOnlyStarOff">☆ Starred Only</button>
+              <button type="button" class="btn-sec btn-mini" onclick="exportTtsNotes()" data-i18n="ttsBtnExportNotes">💾 Notes</button>
+              <button type="button" class="btn-sec btn-mini" id="ttsExportVocabBtn" onclick="exportTtsVocabCsv()" data-i18n="ttsBtnExportVocab">📚 Vocab (0)</button>
+            </div>
+          </div>
+
+
+          <div style="color: var(--text-sub); font-size: 12px; margin-bottom: 8px;" data-i18n="ttsListHint">Tap any card to read aloud & shadow</div>
+          <div class="segment-list" id="ttsSentenceListEl">
+            <div class="empty-tip" data-i18n="ttsListEmpty">Generated English sentences will appear here</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+        <!-- Tab 3: 拍照识字朗读 (Photo OCR) -->
+    <section class="tab-panel" id="panelOcr" role="tabpanel" aria-labelledby="tabBtnOcr">
+      <div class="grid">
+        <div class="card">
+          <div class="card-title">
+            <span data-i18n="ocrCardTitle">📷 Capture or Upload Page</span>
+            <select id="ocrLangSelect" class="tts-select" style="padding:4px 8px;font-size:12px;">
+              <option value="eng">English (英语)</option>
+              <option value="chi_sim">简体中文 (Chinese)</option>
+              <option value="jpn">日本語 (日语)</option>
+              <option value="kor">한국어 (韩语)</option>
+              <option value="fra">Français (法语)</option>
+              <option value="deu">Deutsch (德语)</option>
+              <option value="ita">Italiano (意大利语)</option>
+              <option value="spa">Español (西班牙语)</option>
+            </select>
+          </div>
+
+
+          <div class="ocr-layout">
+              <div class="ocr-dropzone" id="ocrDropZone">
+              <p style="font-size:14px;font-weight:700;margin-bottom:4px;" data-i18n="ocrDropTitle">📸 Scan or Upload English Page</p>
+              <small style="font-size:12px;color:var(--text-sub);display:block;margin-bottom:12px;" data-i18n="ocrDropDesc">Textbook, novel page, menu, or screenshot · Free offline-capable Tesseract OCR</small>
+              <div class="action-btns" style="justify-content:center;">
+                <button type="button" class="btn-accent" onclick="document.getElementById('ocrCameraInput').click()" data-i18n="ocrBtnCamera">📸 Take Photo</button>
+                <button type="button" class="btn-sec" onclick="document.getElementById('ocrAlbumInput').click()" data-i18n="ocrBtnAlbum">🖼️ From Album</button>
+              </div>
+              <input type="file" id="ocrCameraInput" accept="image/*" capture="environment" style="display:none;" />
+              <input type="file" id="ocrAlbumInput" accept="image/*" style="display:none;" />
+            </div>
+
+
+            <div class="ocr-preview-wrap" id="ocrPreviewWrap" style="display:none;">
+              <img id="ocrPreviewImg" class="ocr-preview-img" alt="Captured page preview" data-i18n-title="ocrPreviewAlt" />
+              <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:center;">
+                <button type="button" class="btn-sec btn-mini" onclick="triggerOcrFileSelect()" data-i18n="ocrReuploadBtn">🔄 Change Photo</button>
+                <button type="button" class="btn-sec btn-mini btn-danger-soft" onclick="clearOcrImage()" data-i18n="ocrClearBtn">🗑️ Remove</button>
+              </div>
+            </div>
+
+
+            <div id="ocrProgressBox" style="display:none;">
+              <div id="ocrProgressText" style="font-size:12px;color:var(--text-sub);margin-bottom:6px;"></div>
+              <div class="ocr-progress-track">
+                <div class="ocr-progress-fill" id="ocrProgressFill"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span data-i18n="ocrResultLabel">📝 Recognized & Cleaned Text (Editable before reading):</span>
+          </div>
+
+          <div class="ocr-layout">
+            <textarea id="ocrResultArea" class="ocr-textarea" data-i18n-placeholder="ocrResultPlaceholder" placeholder="Extracted English text will appear here. You can edit typos before starting shadowing..."></textarea>
+
+            <div class="action-btns" style="justify-content:stretch;">
+              <button type="button" class="btn-main" style="flex:1;" onclick="startShadowingFromOcr()" data-i18n="ocrStartShadowBtn">🎧 Read & Shadow Now</button>
+              <button type="button" class="btn-accent" style="flex:1;" onclick="sendOcrTextToTts()" data-i18n="ocrSendToTtsBtn">✍️ Edit in Text Tab</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+        <footer class="site-seo-footer">
+            <div class="seo-about">
+        <h2 data-i18n="footerAboutTitle">About EchoFlow — Local-First Audio Shadowing &amp; Sentence Loop Player</h2>
+        <p data-i18n="footerAboutP1">
+          EchoFlow is a free, zero-backend web tool for audio shadowing and intensive listening. Import local MP3, M4A, WAV, or ZIP audio files to slice sentences by natural silence pauses, loop individual sentences, and train speaking rhythm with shadowing pause countdowns.
+        </p>
+        <p data-i18n="footerAboutP2">
+          Switch to Text TTS or Photo OCR to read and shadow passages directly in your browser—100% local processing with no sign-up required and zero server uploads.
+        </p>
+      </div>
+
+      <div class="footer-links">
+        <span>EchoFlow</span>
+        <span>·</span>
+        <a id="footerHomeLink" href="https://alexghuang.com/" target="_blank" rel="noopener">Back to alexghuang.com</a>
+        <button type="button" class="footer-tip-btn" id="footerTipBtn" style="display:none;"></button>
+      </div>
+    </footer>
+
+
+            <!-- 底部固定悬浮播放坞 + 折叠式节奏抽屉（三模式共用） -->
+    <div class="bottom-dock-wrap" id="bottomDockWrap">
+      <!-- 1. 可折叠的节奏参数抽屉（默认收起，点击 ⚙️ 展开） -->
+      <div class="rhythm-drawer" id="sharedRhythmDock">
+        <div class="rhythm-grid">
+          <div class="control-group">
+            <label data-i18n="segLoopLabel">🔁 Sentence Repeat</label>
+            <div class="pill-group" id="segLoopGroup">
+              <button type="button" class="pill-btn" data-val="1" data-i18n="loop1">1x</button>
+              <button type="button" class="pill-btn" data-val="2" data-i18n="loop2">2x</button>
+              <button type="button" class="pill-btn active" data-val="3" data-i18n="loop3">3x</button>
+              <button type="button" class="pill-btn" data-val="5" data-i18n="loop5">5x</button>
+              <button type="button" class="pill-btn" data-val="999" data-i18n="loopInf">Loop ∞</button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <label data-i18n="pauseLabel">⏳ Shadowing Pause (Imitate)</label>
+            <div class="pill-group" id="pauseGroup">
+              <button type="button" class="pill-btn" data-val="0" data-i18n="pause0">0s (None)</button>
+              <button type="button" class="pill-btn active" data-val="smart" data-i18n="pauseSmart">Smart 1.3x</button>
+              <button type="button" class="pill-btn" data-val="3" data-i18n="pause3">Fixed 3s</button>
+              <button type="button" class="pill-btn" data-val="5" data-i18n="pause5">Fixed 5s</button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <label data-i18n="speedLabel">⚡ Speech Rate</label>
+            <div class="pill-group" id="speedGroup">
+              <button type="button" class="pill-btn" data-val="0.6" data-i18n="speed06">0.6x</button>
+              <button type="button" class="pill-btn" data-val="0.75" data-i18n="speed075">0.75x</button>
+              <button type="button" class="pill-btn" data-val="0.85" data-i18n="speed085">0.85x</button>
+              <button type="button" class="pill-btn active" data-val="1" data-i18n="speed10">1.0x</button>
+              <button type="button" class="pill-btn" data-val="1.2" data-i18n="speed12">1.2x</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. 常驻紧凑播放器舞台 -->
+      <div class="player-stage" id="unifiedPlayerStage">
+        <div class="dock-top-row">
+          <div class="status-badge" id="statusBadge" data-i18n="statusWaitingAudio">Waiting for Audio</div>
+          <button type="button" class="rhythm-toggle-btn" id="rhythmToggleBtn" onclick="toggleRhythmDrawer()" data-i18n="btnRhythmToggle">⚙️ Rhythm</button>
+        </div>
+
+        <div class="dock-title-row">
+          <div class="now-playing-info" id="nowPlayingTitle" data-i18n="titleNoAudio">No Track Selected</div>
+          <div class="sub-info" id="subInfo" data-i18n="subNoAudio">Import audio to auto-detect silence pauses and slice sentences</div>
+        </div>
+
+        <div class="progress-wrap" id="progressWrap" onclick="onProgressClick(event)">
+          <div class="progress-bar" id="progressBar"></div>
+        </div>
+
+        <div class="action-btns">
+          <button type="button" class="btn-sec" onclick="prevSegment()" data-i18n="btnPrev">⏮ Prev</button>
+          <button type="button" class="btn-main" id="playPauseBtn" onclick="togglePlay()" data-i18n="btnPlay">▶ Play</button>
+          <button type="button" class="btn-sec" onclick="nextSegment()" data-i18n="btnNext">Next ⏭</button>
+        </div>
+      </div>
+    </div>
+
+
+  <!-- 统一设置次数弹窗 -->
+  <div class="modal-mask" id="batchModal" onclick="closeBatchModal(event)">
+    <div class="modal-box" onclick="event.stopPropagation()">
+      <div class="modal-title" data-i18n="batchModalTitle">📝 Batch Set Track Loops</div>
+      <div class="modal-desc" data-i18n="batchModalDesc">Apply the same loop count to all tracks in your playlist</div>
+
+      <div class="batch-stepper">
+        <button type="button" class="batch-step-btn" onclick="changeBatchVal(-1)">−</button>
+        <input type="number" id="batchNumInput" class="batch-num-input" min="1" max="99" value="3" onchange="onBatchInputChange(this.value)" />
+        <button type="button" class="batch-step-btn" onclick="changeBatchVal(1)">+</button>
+      </div>
+
+      <div class="quick-presets">
+        <button type="button" class="pill-btn" onclick="setBatchVal(1)" data-i18n="loop1">1x</button>
+        <button type="button" class="pill-btn" onclick="setBatchVal(2)" data-i18n="loop2">2x</button>
+        <button type="button" class="pill-btn" onclick="setBatchVal(3)" data-i18n="loop3">3x</button>
+        <button type="button" class="pill-btn" onclick="setBatchVal(5)" data-i18n="loop5">5x</button>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" class="btn-sec" onclick="closeBatchModal()" data-i18n="btnCancel">Cancel</button>
+        <button type="button" class="btn-main" style="padding: 9px 14px;" onclick="applyBatchLoop()" data-i18n="btnApplyAll">Apply to All</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 粘贴对照课文弹窗 -->
+  <div class="modal-mask" id="textModal" onclick="closeTextModal(event)">
+    <div class="modal-box" style="max-width: 460px; text-align: left;" onclick="event.stopPropagation()">
+      <div class="modal-title" style="text-align: center;" data-i18n="textModalTitle">📄 Paste Reference Transcript</div>
+      <div class="modal-desc" style="text-align: center;" data-i18n="textModalDesc">Hidden by default for blind listening. Tap 👁️ on any slice to peek.</div>
+      <textarea id="transcriptInput" class="text-modal-area" data-i18n-placeholder="textModalPlaceholder" placeholder="Paste English transcript here (auto-split by punctuation and saved locally by filename)..."></textarea>
+      <div class="modal-actions">
+        <button type="button" class="btn-sec" onclick="clearTrackTranscript()" data-i18n="btnClearText">Clear Text</button>
+        <button type="button" class="btn-sec" onclick="closeTextModal()" data-i18n="btnCancel">Cancel</button>
+        <button type="button" class="btn-main" style="padding: 9px 14px;" onclick="applyTrackTranscript()" data-i18n="btnConfirmAlign">Align Text</button>
+      </div>
+    </div>
+  </div>
+
+  <audio id="audioEl" playsinline webkit-playsinline></audio>
+  <script src="./site-config.js"></script>
+  <script src="./i18n.js"></script>
+
+  <script src="./app.js"></script>
+  <script src="./tts-ocr.js"></script>
+  <script src="./storage.js"></script>
+  <script src="./url-import.js"></script>
+  <script src="./license.js"></script>
+  <script src="./zip-import.js"></script>
+</body>
+</html>
