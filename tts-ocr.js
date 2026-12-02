@@ -11,8 +11,7 @@
 
     // 全球 Anycast CDN 加速路径（Tesseract.js v5 + tessdata_fast 8 语种模型）
 var TESSERACT_CDN_URL = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
-var TESSERACT_WORKER_URL = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/worker.min.js';
-var TESSERACT_CORE_URL = 'https://cdn.jsdelivr.net/npm/tesseract.js-core@5/tesseract-core-simd.wasm.js';
+
 var TESSERACT_LANG_URL = 'https://cdn.jsdelivr.net/gh/naptha/tessdata@gh-pages/4.0.0';
 
   //var TESSERACT_LANG_URL = 'https://tessdata.projectnaptha.com/4.0.0';
@@ -854,11 +853,11 @@ var TESSERACT_LANG_URL = 'https://cdn.jsdelivr.net/gh/naptha/tessdata@gh-pages/4
     try {
       var TesseractLib = await loadTesseractLibrary();
 
-      var worker = await TesseractLib.createWorker(ocrLang, 1, {
-        workerPath: TESSERACT_WORKER_URL,
-        corePath: TESSERACT_CORE_URL,
+            var worker = await TesseractLib.createWorker(ocrLang, 1, {
+        workerBlobURL: true,
         langPath: TESSERACT_LANG_URL,
         logger: function (m) {
+
           if (!m || typeof m.progress !== 'number') return;
           var pct = Math.max(5, Math.min(100, Math.round(m.progress * 100)));
           if (progressFill) progressFill.style.width = pct + '%';
