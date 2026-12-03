@@ -112,6 +112,66 @@ var REMOTE_LANG_URL = 'https://fastly.jsdelivr.net/gh/naptha/tessdata@gh-pages/4
   var ttsEstimatedMs = 2000;
 
   var ttsVocabMap = {};
+  var TTS_PERSIST_KEY = 'echoflow_tts_workspace_v1';
+
+  function saveTtsWorkspace() {
+    try {
+      var area = document.getElementById('ttsInputArea');
+      var payload = {
+        rawText: area ? area.value : '',
+        lang: ttsSelectedLang,
+        voiceURI: ttsSelectedVoiceURI,
+        items: ttsItems,
+        vocabMap: ttsVocabMap,
+        currentIdx: ttsCurrentIdx,
+        onlyStarred: ttsOnlyStarredMode,
+        updatedAt: Date.now()
+      };
+      localStorage.setItem(TTS_PERSIST_KEY, JSON.stringify(payload));
+    } catch (e) {
+      console.warn('Save TTS workspace failed:', e);
+    }
+  }
+
+  function restoreTtsWorkspace() {
+    try {
+      var raw = localStorage.getItem(TTS_PERSIST_KEY);
+      if (!raw) return;
+      var data = JSON.parse(raw);
+      if (!data || typeof data !== 'object') return;
+
+      if (data.lang && LANG_CONFIG[data.lang]) {
+        ttsSelectedLang = data.lang;
+        var langSel = document.getElementById('ttsLangSelect');
+        if (langSel) langSel.value = ttsSelectedLang;
+      }
+      if (typeof data.voiceURI === 'string') {
+        ttsSelectedVoiceURI = data.voiceURI;
+      }
+      populateTtsVoices();
+
+      var area = document.getElementById('ttsInputArea');
+      if (area && typeof data.rawText === 'string') {
+        area.value = data.rawText;
+      }
+      if (Array.isArray(data.items)) {
+        ttsItems = data.items;
+      }
+      if (data.vocabMap && typeof data.vocabMap === 'object') {
+        ttsVocabMap = data.vocabMap;
+      }
+      if (typeof data.currentIdx === 'number' && data.currentIdx >= 0 && data.currentIdx < ttsItems.length) {
+        ttsCurrentIdx = data.currentIdx;
+      }
+      ttsOnlyStarredMode = !!data.onlyStarred && ttsItems.some(function (it) { return !!it.starred; });
+
+      renderTtsSentenceCards();
+      updateTtsStageUI();
+    } catch (e) {
+      console.warn('Restore TTS workspace failed:', e);
+    }
+  }
+
 
   var ocrEngineLoadingPromise = null;
   var ocrLastSentenceCount = 0;
@@ -211,11 +271,14 @@ var REMOTE_LANG_URL = 'https://fastly.jsdelivr.net/gh/naptha/tessdata@gh-pages/4
     ttsSelectedVoiceURI = '';
     populateTtsVoices();
     updateTtsStageUI();
+    saveTtsWorkspace();
   };
 
   window.onTtsVoiceChange = function (uri) {
     ttsSelectedVoiceURI = uri || '';
+    saveTtsWorkspace();
   };
+
 
   function clearTtsProgressTimer() {
     if (ttsProgressTimer) {
@@ -570,7 +633,7 @@ var REMOTE_LANG_URL = 'https://fastly.jsdelivr.net/gh/naptha/tessdata@gh-pages/4
     updateTtsStageUI('ttsStatusDone');
   }
 
-  window.buildTtsSentenceCards = function () {
+    window.buildTtsSentenceCards = function () {
     var area = document.getElementById('ttsInputArea');
     var raw = area ? area.value.trim() : '';
     if (!raw) {
@@ -592,9 +655,11 @@ var REMOTE_LANG_URL = 'https://fastly.jsdelivr.net/gh/naptha/tessdata@gh-pages/4
     ttsCurrentLoop = 1;
     renderTtsSentenceCards();
     updateTtsStageUI('ttsStatusReady');
+    saveTtsWorkspace();
   };
 
-  window.toggleTtsOnlyStarred = function () {
+
+    window.toggleTtsOnlyStarred = function () {
     if (ttsItems.length === 0) return;
     if (!ttsOnlyStarredMode) {
       var hasStar = ttsItems.some(function (item) { return !!item.starred; });
@@ -614,7 +679,9 @@ var REMOTE_LANG_URL = 'https://fastly.jsdelivr.net/gh/naptha/tessdata@gh-pages/4
     renderTtsSentenceCards();
     updateTtsStageUI();
     highlightActiveTtsCard();
+    saveTtsWorkspace();
   };
+
 
   function triggerDownloadFile(content, filename, mimeType) {
     var blob = new Blob([content], { type: mimeType });
@@ -722,9 +789,13 @@ var REMOTE_LANG_URL = 'https://fastly.jsdelivr.net/gh/naptha/tessdata@gh-pages/4
     ttsOnlyStarredMode = false;
     ttsCurrentIdx = 0;
     ttsCurrentLoop = 1;
+    try {
+      localStorage.removeItem(TTS_PERSIST_KEY);
+    } catch (e) {}
     renderTtsSentenceCards();
     updateTtsStageUI();
   };
+
 
   // ==================== Tab 3: 8-Language Photo OCR ====================
 
@@ -1075,11 +1146,21 @@ var REMOTE_LANG_URL = 'https://fastly.jsdelivr.net/gh/naptha/tessdata@gh-pages/4
     if (ocrAlbInput) ocrAlbInput.addEventListener('change', onImageSelected);
   }
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', bindOcrEvents);
-  } else {
+  function initTtsOcrPersistence() {
     bindOcrEvents();
+    restoreTtsWorkspace();
+    var ttsArea = document.getElementById('ttsInputArea');
+    if (ttsArea) {
+      ttsArea.addEventListener('input', saveTtsWorkspace);
+    }
   }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initTtsOcrPersistence);
+  } else {
+    initTtsOcrPersistence();
+  }
+
 
   window.EchoTtsOcr = {
     stopTts: function () {
@@ -1100,6 +1181,7 @@ var REMOTE_LANG_URL = 'https://fastly.jsdelivr.net/gh/naptha/tessdata@gh-pages/4
       }
       renderTtsSentenceCards();
       updateTtsStageUI();
+      saveTtsWorkspace();
     },
     toggleWordVocab: function (e, sentIdx, wordStr) {
       e.stopPropagation();
@@ -1114,7 +1196,9 @@ var REMOTE_LANG_URL = 'https://fastly.jsdelivr.net/gh/naptha/tessdata@gh-pages/4
         };
       }
       renderTtsSentenceCards();
+      saveTtsWorkspace();
     },
+
     togglePlay: function () {
       if (ttsItems.length === 0) {
         var area = document.getElementById('ttsInputArea');
@@ -1133,12 +1217,14 @@ var REMOTE_LANG_URL = 'https://fastly.jsdelivr.net/gh/naptha/tessdata@gh-pages/4
         speakCurrentTtsSentence();
       }
     },
-    jumpToSentence: function (idx) {
+      jumpToSentence: function (idx) {
       if (idx < 0 || idx >= ttsItems.length) return;
       ttsCurrentIdx = idx;
       ttsCurrentLoop = 1;
+      saveTtsWorkspace();
       speakCurrentTtsSentence();
     },
+
     prevSentence: function () {
       if (ttsItems.length === 0) return;
       if (ttsOnlyStarredMode) {

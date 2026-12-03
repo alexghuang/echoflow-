@@ -1601,8 +1601,9 @@ body {
   border-top: 1px dashed var(--border);
   display: flex;
   flex-wrap: wrap;
+  justify-content: space-between;
   align-items: center;
-  gap: 8px 12px;
+  gap: 10px 14px;
   font-size: 12px;
 }
 
@@ -1610,6 +1611,7 @@ body {
   color: var(--primary);
   font-weight: 600;
   text-decoration: none;
+  overflow-wrap: anywhere;
 }
 
 .footer-links a:hover {
@@ -1617,18 +1619,19 @@ body {
 }
 
 .footer-tip-btn {
-  margin-left: auto;
   border: 1px solid var(--border-strong);
   background: var(--control-bg);
   color: var(--text-main);
   border-radius: 999px;
-  padding: 4px 12px;
+  padding: 5px 14px;
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  justify-content: center;
+  gap: 5px;
+  max-width: 100%;
   transition: all 0.15s ease;
 }
 
@@ -1636,3 +1639,4 @@ body {
   border-color: var(--accent);
   color: var(--accent);
 }
+
