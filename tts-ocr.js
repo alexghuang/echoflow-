@@ -9,10 +9,12 @@
     return key;
   };
 
-      // 本地自托管路径（核心引擎 + 英语/法语 4.0.0_fast 轻量包，0 延迟秒开）
+        // 本地自托管路径（核心引擎 + 英语/法语 4.0.0_fast 轻量包，0 延迟秒开）
   var LOCAL_OCR_DIR = './ocr';
   var LOCAL_TESSERACT_JS = LOCAL_OCR_DIR + '/tesseract.min.js';
   var LOCAL_WORKER_JS = LOCAL_OCR_DIR + '/worker.min.js';
+  var LOCAL_CORE_SIMD = LOCAL_OCR_DIR + '/tesseract-core-simd.wasm.js';
+  var LOCAL_CORE_COMPAT = LOCAL_OCR_DIR + '/tesseract-core.wasm.js';
   var LOCAL_OCR_LANGS = ['eng', 'fra'];
 
   // 引擎主备加载列表（优先本地 ./ocr，若缺失自动无缝降级至全球双源 CDN）
@@ -903,14 +905,17 @@ var REMOTE_LANG_URL = 'https://fastly.jsdelivr.net/gh/naptha/tessdata@gh-pages/4
     }
 
     try {
-            var TesseractLib = await loadTesseractLibrary();
+                  var TesseractLib = await loadTesseractLibrary();
       var isLocalLang = LOCAL_OCR_LANGS.indexOf(ocrLang) !== -1;
+      var supportsSimd = typeof WebAssembly === 'object' && WebAssembly.validate(new Uint8Array([0,97,115,109,1,0,0,0,1,5,1,96,0,1,123,3,2,1,0,10,10,1,8,0,65,0,253,15,253,98,11]));
+      var resolvedCorePath = supportsSimd ? LOCAL_CORE_SIMD : LOCAL_CORE_COMPAT;
 
       var worker = await TesseractLib.createWorker(ocrLang, 1, {
         workerPath: LOCAL_WORKER_JS,
-        corePath: LOCAL_OCR_DIR,
+        corePath: resolvedCorePath,
         langPath: isLocalLang ? LOCAL_OCR_DIR : REMOTE_LANG_URL,
         workerBlobURL: true,
+
         logger: function (m) {
 
           if (!m) return;
