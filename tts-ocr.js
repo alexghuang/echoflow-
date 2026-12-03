@@ -9,12 +9,21 @@
     return key;
   };
 
-    // 全球 Anycast CDN 加速路径（Tesseract.js v5 + tessdata_fast 8 语种模型）
-var TESSERACT_CDN_URL = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+      // 本地自托管路径（核心引擎 + 英语/法语 4.0.0_fast 轻量包，0 延迟秒开）
+  var LOCAL_OCR_DIR = './ocr';
+  var LOCAL_TESSERACT_JS = LOCAL_OCR_DIR + '/tesseract.min.js';
+  var LOCAL_WORKER_JS = LOCAL_OCR_DIR + '/worker.min.js';
+  var LOCAL_OCR_LANGS = ['eng', 'fra'];
 
-var TESSERACT_LANG_URL = 'https://fastly.jsdelivr.net/gh/naptha/tessdata@gh-pages/4.0.0_fast';
+  // 引擎主备加载列表（优先本地 ./ocr，若缺失自动无缝降级至全球双源 CDN）
+var TESSERACT_CDN_LIST = [
+  LOCAL_TESSERACT_JS,
+  'https://fastly.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js',
+  'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js'
+];
 
-  //var TESSERACT_LANG_URL = 'https://tessdata.projectnaptha.com/4.0.0';
+// 其余 6 国语种全球高速轻量模型 CDN（4.0.0_fast，按需下载并缓存）
+var REMOTE_LANG_URL = 'https://fastly.jsdelivr.net/gh/naptha/tessdata@gh-pages/4.0.0_fast';
 
   // 8 大欧亚语种配置映射
   var LANG_CONFIG = {
@@ -717,7 +726,7 @@ var TESSERACT_LANG_URL = 'https://fastly.jsdelivr.net/gh/naptha/tessdata@gh-page
 
   // ==================== Tab 3: 8-Language Photo OCR ====================
 
-  function loadTesseractLibrary() {
+    function loadTesseractLibrary() {
     if (window.Tesseract && typeof window.Tesseract.createWorker === 'function') {
       return Promise.resolve(window.Tesseract);
     }
@@ -726,26 +735,35 @@ var TESSERACT_LANG_URL = 'https://fastly.jsdelivr.net/gh/naptha/tessdata@gh-page
     }
 
     ocrEngineLoadingPromise = new Promise(function (resolve, reject) {
-      var script = document.createElement('script');
-      script.src = TESSERACT_CDN_URL;
-      script.async = true;
-      script.onload = function () {
-        if (window.Tesseract) {
-          resolve(window.Tesseract);
-        } else {
+      var idx = 0;
+      function tryNext() {
+        if (idx >= TESSERACT_CDN_LIST.length) {
           ocrEngineLoadingPromise = null;
-          reject(new Error('Tesseract global not found'));
+          reject(new Error('All OCR engine sources failed'));
+          return;
         }
-      };
-      script.onerror = function (err) {
-        ocrEngineLoadingPromise = null;
-        reject(err || new Error('Failed to load Tesseract.js'));
-      };
-      document.head.appendChild(script);
+        var script = document.createElement('script');
+        script.src = TESSERACT_CDN_LIST[idx++];
+        script.async = true;
+        script.onload = function () {
+          if (window.Tesseract) {
+            resolve(window.Tesseract);
+          } else {
+            tryNext();
+          }
+        };
+        script.onerror = function () {
+          script.remove();
+          tryNext();
+        };
+        document.head.appendChild(script);
+      }
+      tryNext();
     });
 
     return ocrEngineLoadingPromise;
   }
+
 
   function getSelectedOcrLangCode() {
     var sel = document.getElementById('ocrLangSelect');
@@ -885,12 +903,16 @@ var TESSERACT_LANG_URL = 'https://fastly.jsdelivr.net/gh/naptha/tessdata@gh-page
     }
 
     try {
-      var TesseractLib = await loadTesseractLibrary();
+            var TesseractLib = await loadTesseractLibrary();
+      var isLocalLang = LOCAL_OCR_LANGS.indexOf(ocrLang) !== -1;
 
-            var worker = await TesseractLib.createWorker(ocrLang, 1, {
+      var worker = await TesseractLib.createWorker(ocrLang, 1, {
+        workerPath: LOCAL_WORKER_JS,
+        corePath: LOCAL_OCR_DIR,
+        langPath: isLocalLang ? LOCAL_OCR_DIR : REMOTE_LANG_URL,
         workerBlobURL: true,
-        langPath: TESSERACT_LANG_URL,
-                logger: function (m) {
+        logger: function (m) {
+
           if (!m) return;
           var pct = typeof m.progress === 'number'
             ? Math.max(5, Math.min(100, Math.round(m.progress * 100)))

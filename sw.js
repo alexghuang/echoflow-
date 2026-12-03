@@ -1,4 +1,4 @@
-const CACHE_NAME = 'echoflow-v2.2.3';
+const CACHE_NAME = 'echoflow-v2.3.0';
 const CORE_ASSETS = [
   './',
   './index.html',
