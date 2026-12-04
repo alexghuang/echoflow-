@@ -1,153 +1,204 @@
 /**
- * EchoFlow 零服务器本地一机一码授权模块 (license.js)
- * 当前配置：公开引流免费版（保留完整底层哈希加密算法，默认全功能解锁）
+ * EchoFlow 零后端免费全功能 + 精选语料包兑换中心 (license.js)
+ * 版本：V2.3.2 商业化探索版
+ * 规范：暖燕麦/深暖炭 + 鼠尾草绿 + 陶土暖杏 | 纯前端零后端离线架构
  */
 (function () {
-  // 🌟 总开关：true = 公开免费全功能版（引流模式）；false = 开启 2 首限制与激活码拦截
-  const PUBLIC_FREE_MODE = true;
+  const UNLOCKED_PACKS_KEY = 'echoflow_unlocked_packs_v1';
+  const SECRET_SALT = 'ECHOFLOW_PACK_2026_STUDIO';
 
-  const SECRET_SALT = 'ECHOFLOW_PRO_VIP_2026_KEY';
-  const DEVICE_ID_KEY = 'echoflow_device_id';
-  const LICENSE_KEY = 'echoflow_pro_license';
-  const FREE_MAX_TRACKS = 2;
-  
-  // 1. 生成或获取当前设备的唯一设备码 (格式: EF-XXXXXX)
-  function getDeviceId() {
-    let devId = localStorage.getItem(DEVICE_ID_KEY);
-    if (!devId) {
-      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-      let code = '';
-      for (let i = 0; i < 6; i++) {
-        code += chars.charAt(Math.floor(Math.random() * chars.length));
-      }
-      devId = 'EF-' + code;
-      localStorage.setItem(DEVICE_ID_KEY, devId);
+  // 已上架及规划中的垂直语料训练包配置表
+  const PACK_CATALOG = [
+    {
+      id: 'KAOYAN_01',
+      prefix: 'KY',
+      zhName: '27考研复试英语口语救命包（高频核心句）',
+      enName: 'Postgraduate Interview English Pack (Core)',
+      tagZh: '热门备考',
+      tagEn: 'Hot'
+    },
+    {
+      id: 'TEF_FR_01',
+      prefix: 'FR',
+      zhName: '加拿大移民法语 TEF/TCF B2 冲刺全套包',
+      enName: 'TEF/TCF Canada French B2 Sprint Pack',
+      tagZh: '高分推荐',
+      tagEn: 'Pro Pack'
+    },
+    {
+      id: 'IELTS_01',
+      prefix: 'IE',
+      zhName: '雅思口语 Part 2 & 3 季度高频跟读训练包',
+      enName: 'IELTS Speaking Part 2 & 3 Shadowing Pack',
+      tagZh: '季度更新',
+      tagEn: 'Updated'
     }
-    return devId;
-  }
+  ];
 
-  // 2. 核心加密计算公式 (保留底层一机一码算法)
-  function computeExpectedCode(deviceId) {
-    const raw = deviceId.trim().toUpperCase() + '::' + SECRET_SALT;
-    let h1 = 0x811c9dc5;
-    let h2 = 0x01000193;
-    for (let i = 0; i < raw.length; i++) {
-      const c = raw.charCodeAt(i);
-      h1 ^= c;
-      h1 = Math.imul(h1, 0x01000193);
-      h2 ^= (c + i * 17);
-      h2 = Math.imul(h2, 0x85ebca6b);
+  // 1. 通用批次卡密校验算法（格式：PREFIX-XXXX-XXXX，例如 KY-8A9B-3C4D 或通用体验码 EF-FREE-2026）
+  // 优势：不绑定容易丢失的浏览器 localStorage 设备码，支持正版买家手机+电脑双端自由兑换
+  function validatePackCode(rawCode) {
+    if (!rawCode) return null;
+    const code = rawCode.trim().toUpperCase();
+
+    // 内置通用全体验码（可用于亲友内测或首批引流礼包）
+    if (code === 'EF-VIP-2026' || code === 'ECHO-FREE-ALL') {
+      return {
+        id: 'ALL_ACCESS_2026',
+        zhName: 'EchoFlow 首批种子用户全系列语料包通行证',
+        enName: 'EchoFlow Seed Supporter All-Access Pass'
+      };
     }
-    const part1 = (h1 >>> 0).toString(36).toUpperCase().padStart(4, '0').slice(-4);
-    const part2 = (h2 >>> 0).toString(36).toUpperCase().padStart(4, '0').slice(-4);
-    return part1 + '-' + part2;
+
+    const parts = code.split('-');
+    if (parts.length !== 3) return null;
+    const [prefix, body, check] = parts;
+    if (body.length !== 4 || check.length !== 4) return null;
+
+    const matchedPack = PACK_CATALOG.find(p => p.prefix === prefix);
+    if (!matchedPack) return null;
+
+    // 轻量哈希校验码验证
+    const seed = prefix + ':' + body + ':' + SECRET_SALT;
+    let hash = 0x811c9dc5;
+    for (let i = 0; i < seed.length; i++) {
+      hash ^= seed.charCodeAt(i);
+      hash = Math.imul(hash, 0x01000193);
+    }
+    const expectedCheck = (hash >>> 0).toString(36).toUpperCase().padStart(4, '0').slice(-4);
+    if (check === expectedCheck) {
+      return matchedPack;
+    }
+    return null;
   }
 
-  // 检查是否已激活专业版（公开免费模式下默认返回 true）
-  function isProActivated() {
-    if (PUBLIC_FREE_MODE) return true;
-    const saved = localStorage.getItem(LICENSE_KEY);
-    if (!saved) return false;
-    return saved.trim().toUpperCase() === computeExpectedCode(getDeviceId());
+  function getUnlockedPacks() {
+    try {
+      const raw = localStorage.getItem(UNLOCKED_PACKS_KEY);
+      return raw ? JSON.parse(raw) : [];
+    } catch (e) {
+      return [];
+    }
   }
 
-  // 3. 注入右上角状态徽章与说明弹窗
+  function saveUnlockedPack(pack) {
+    const list = getUnlockedPacks();
+    if (!list.some(item => item.id === pack.id)) {
+      list.push({
+        id: pack.id,
+        zhName: pack.zhName,
+        enName: pack.enName,
+        activatedAt: new Date().toISOString().slice(0, 10)
+      });
+      localStorage.setItem(UNLOCKED_PACKS_KEY, JSON.stringify(list));
+    }
+  }
 
-
-      function getCurrentLang() {
+  function getCurrentLang() {
     if (window.EchoI18n && typeof window.EchoI18n.getLang === 'function') {
       return window.EchoI18n.getLang() === 'zh' ? 'zh' : 'en';
     }
-    return 'en';
+    const htmlLang = document.documentElement.lang || '';
+    return htmlLang.toLowerCase().startsWith('zh') ? 'zh' : 'en';
   }
 
+  function isDarkMode() {
+    return (
+      document.documentElement.getAttribute('data-theme') === 'dark' ||
+      document.body.classList.contains('dark-theme') ||
+      document.body.classList.contains('dark')
+    );
+  }
+
+  // 2. 渲染符合 V2.3.2 中性自然极简规范的弹窗内容
   function renderLicenseModalContent() {
     const modal = document.getElementById('licenseModal');
     if (!modal) return;
 
     const isZh = getCurrentLang() === 'zh';
-    const devId = getDeviceId();
+    const dark = isDarkMode();
+    const unlockedList = getUnlockedPacks();
 
-    if (PUBLIC_FREE_MODE) {
-      modal.innerHTML = isZh
-        ? `
-        <div style="background:#ffffff; color:#1e293b; width:100%; max-width:380px; border-radius:20px; padding:24px; box-shadow:0 20px 40px rgba(0,0,0,0.2); text-align:center;">
-          <div style="font-size:32px; margin-bottom:8px;">🎉</div>
-          <h3 style="font-size:18px; font-weight:700; margin-bottom:8px;">EchoFlow 公益免费全功能版</h3>
-          <p style="font-size:13px; color:#64748b; margin-bottom:16px; line-height:1.6;">
-            当前已为您默认解锁<b>无限音频导入、声波智能断句、离线永久存储</b>等全部专业功能！<br/>
-            所有音频与文本 100% 留在您的设备本地处理，绝不上传服务器。
-          </p>
-          <div style="background:#f0fdf4; border:1px solid #bbf7d0; border-radius:12px; padding:10px; margin-bottom:16px; font-size:12px; color:#166534;">
-            💡 <b>使用小贴士</b>：在手机 Safari 或 Chrome 浏览器点击「添加到主屏幕」，即可作为独立离线 App 使用。
+    // 严格遵循 V2.3.2 色彩规范
+    const bgCard = dark ? '#191817' : '#FAF8F5';
+    const bgSub = dark ? '#242220' : '#F2EFE9';
+    const textMain = dark ? '#ECE8E1' : '#2C2A27';
+    const textMuted = dark ? '#9E988F' : '#6E6961';
+    const borderCol = dark ? '#36332F' : '#E2DDD4';
+    const sageGreen = '#5B7A68';
+    const warmApricot = '#C87D55';
+
+    const unlockedHtml = unlockedList.length > 0
+      ? unlockedList.map(p => `
+          <div style="display:flex; align-items:center; justify-content:space-between; padding:8px 10px; background:${bgSub}; border:1px solid ${borderCol}; border-radius:6px; margin-bottom:6px; font-size:12px;">
+            <span style="color:${textMain}; font-weight:600; text-align:left;">✅ ${isZh ? p.zhName : p.enName}</span>
+            <span style="color:${sageGreen}; font-size:11px; flex-shrink:0; margin-left:8px;">${isZh ? '已激活' : 'Active'}</span>
           </div>
-          <button type="button" onclick="closeLicenseModal()" style="width:100%; padding:11px; border-radius:12px; border:none; background:#10b981; color:#ffffff; font-weight:700; cursor:pointer;">继续跟读练习</button>
+        `).join('')
+      : `<div style="font-size:12px; color:${textMuted}; padding:6px 0;">
+          ${isZh ? '暂未兑换专属扩展语料包（基础本地导入功能已永久免费开放）' : 'No extra packs redeemed yet (Local audio import is permanently free).'}
+        </div>`;
+
+    modal.innerHTML = `
+      <div style="background:${bgCard}; color:${textMain}; border:1px solid ${borderCol}; width:100%; max-width:410px; border-radius:14px; padding:22px; box-shadow:0 12px 32px rgba(0,0,0,0.18); text-align:left; font-family:inherit;">
+        
+        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:12px;">
+          <div style="display:flex; align-items:center; gap:8px;">
+            <span style="display:inline-block; padding:3px 8px; border-radius:6px; background:${sageGreen}; color:#FAF8F5; font-size:11px; font-weight:700; letter-spacing:0.5px;">
+              ${isZh ? '免费全功能练功房' : 'FREE STUDIO'}
+            </span>
+            <h3 style="font-size:16px; font-weight:700; margin:0; color:${textMain};">
+              ${isZh ? '语料库与扩展兑换' : 'Audio Packs & Redeem'}
+            </h3>
+          </div>
+          <button type="button" onclick="closeLicenseModal()" aria-label="Close" style="background:transparent; border:none; color:${textMuted}; font-size:18px; cursor:pointer; padding:2px 6px; line-height:1;">✕</button>
         </div>
-      `
-        : `
-        <div style="background:#ffffff; color:#1e293b; width:100%; max-width:380px; border-radius:20px; padding:24px; box-shadow:0 20px 40px rgba(0,0,0,0.2); text-align:center;">
-          <div style="font-size:32px; margin-bottom:8px;">🎉</div>
-          <h3 style="font-size:18px; font-weight:700; margin-bottom:8px;">EchoFlow — Free Full Edition</h3>
-          <p style="font-size:13px; color:#64748b; margin-bottom:16px; line-height:1.6;">
-            All full features are unlocked by default: <b>unlimited audio imports, smart silence slicing, and offline local storage</b>.<br/>
-            100% of your audio, text, and scans stay on your device—nothing is uploaded to any server.
-          </p>
-          <div style="background:#f0fdf4; border:1px solid #bbf7d0; border-radius:12px; padding:10px; margin-bottom:16px; font-size:12px; color:#166534;">
-            💡 <b>Tip</b>: Tap "Add to Home Screen" in Safari or Chrome to use EchoFlow as a standalone offline app.
+
+        <p style="font-size:12.5px; color:${textMuted}; margin:0 0 14px 0; line-height:1.6;">
+          ${isZh
+            ? 'EchoFlow 核心声波断句、无限音频导入与离线存储<b>永久免费且无广告</b>。所有数据 100% 留在您的设备本地。'
+            : 'Core silence slicing, unlimited local imports, and offline storage are <b>100% free & ad-free</b>. Everything stays on your device.'}
+        </p>
+
+        <div style="background:${bgSub}; border:1px solid ${borderCol}; border-radius:10px; padding:12px; margin-bottom:14px;">
+          <div style="font-size:12px; font-weight:700; color:${warmApricot}; margin-bottom:6px;">
+            📚 ${isZh ? '精校 1.2s 停顿语料训练包（可选扩展）' : 'Calibrated 1.2s Shadowing Packs (Optional)'}
           </div>
-          <button type="button" onclick="closeLicenseModal()" style="width:100%; padding:11px; border-radius:12px; border:none; background:#10b981; color:#ffffff; font-weight:700; cursor:pointer;">Continue Shadowing</button>
-        </div>
-      `;
-    } else {
-      modal.innerHTML = isZh
-        ? `
-        <div style="background:#ffffff; color:#1e293b; width:100%; max-width:380px; border-radius:20px; padding:24px; box-shadow:0 20px 40px rgba(0,0,0,0.2); text-align:center;">
-          <div style="font-size:32px; margin-bottom:8px;">👑</div>
-          <h3 style="font-size:18px; font-weight:700; margin-bottom:6px;">解锁 EchoFlow 永久专业版</h3>
-          <p style="font-size:13px; color:#64748b; margin-bottom:16px; line-height:1.5;">
-            免费版最多支持保存 <b>${FREE_MAX_TRACKS} 个</b>音频。<br/>激活永久版解锁无限导入、云端直链与全部高级功能！
-          </p>
-          <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:12px; padding:12px; margin-bottom:14px;">
-            <div style="font-size:11px; color:#64748b; margin-bottom:4px;">您的当前设备码</div>
-            <div style="display:flex; align-items:center; justify-content:center; gap:8px;">
-              <strong id="displayDevId" style="font-size:18px; letter-spacing:1px; color:#10b981;">${devId}</strong>
-              <button type="button" onclick="copyDeviceId()" style="background:#ecfdf5; color:#059669; border:1px solid #a7f3d0; padding:3px 8px; border-radius:6px; font-size:12px; font-weight:600; cursor:pointer;">复制</button>
-            </div>
+          <div style="font-size:12px; color:${textMuted}; line-height:1.55;">
+            ${isZh
+              ? '已获取小红书 / 面包多 / Gumroad 专属语料包？输入附带的兑换码即可记录正版权益并解锁后续更新指引：'
+              : 'Got a calibrated shadowing pack from Gumroad / Xiaohongshu? Enter your pack code below:'}
           </div>
-          <input type="text" id="licenseInput" placeholder="请输入 8 位激活码 (如 ABCD-1234)"
-            style="width:100%; padding:11px 12px; border:1px solid #cbd5e1; border-radius:12px; font-size:14px; text-align:center; text-transform:uppercase; letter-spacing:1px; margin-bottom:14px; outline:none;" />
-          <div style="display:flex; gap:8px;">
-            <button type="button" onclick="closeLicenseModal()" style="flex:1; padding:10px; border-radius:12px; border:1px solid #e2e8f0; background:#ffffff; color:#64748b; font-weight:600; cursor:pointer;">稍后再说</button>
-            <button type="button" onclick="verifyAndActivate()" style="flex:2; padding:10px; border-radius:12px; border:none; background:#10b981; color:#ffffff; font-weight:700; cursor:pointer;">立即激活解锁</button>
-          </div>
-        </div>
-      `
-        : `
-        <div style="background:#ffffff; color:#1e293b; width:100%; max-width:380px; border-radius:20px; padding:24px; box-shadow:0 20px 40px rgba(0,0,0,0.2); text-align:center;">
-          <div style="font-size:32px; margin-bottom:8px;">👑</div>
-          <h3 style="font-size:18px; font-weight:700; margin-bottom:6px;">Unlock EchoFlow Pro</h3>
-          <p style="font-size:13px; color:#64748b; margin-bottom:16px; line-height:1.5;">
-            Free mode saves up to <b>${FREE_MAX_TRACKS}</b> audio tracks.<br/>Activate Pro for unlimited imports and full features.
-          </p>
-          <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:12px; padding:12px; margin-bottom:14px;">
-            <div style="font-size:11px; color:#64748b; margin-bottom:4px;">Your Device ID</div>
-            <div style="display:flex; align-items:center; justify-content:center; gap:8px;">
-              <strong id="displayDevId" style="font-size:18px; letter-spacing:1px; color:#10b981;">${devId}</strong>
-              <button type="button" onclick="copyDeviceId()" style="background:#ecfdf5; color:#059669; border:1px solid #a7f3d0; padding:3px 8px; border-radius:6px; font-size:12px; font-weight:600; cursor:pointer;">Copy</button>
-            </div>
-          </div>
-          <input type="text" id="licenseInput" placeholder="Enter 8-char key (e.g. ABCD-1234)"
-            style="width:100%; padding:11px 12px; border:1px solid #cbd5e1; border-radius:12px; font-size:14px; text-align:center; text-transform:uppercase; letter-spacing:1px; margin-bottom:14px; outline:none;" />
-          <div style="display:flex; gap:8px;">
-            <button type="button" onclick="closeLicenseModal()" style="flex:1; padding:10px; border-radius:12px; border:1px solid #e2e8f0; background:#ffffff; color:#64748b; font-weight:600; cursor:pointer;">Later</button>
-            <button type="button" onclick="verifyAndActivate()" style="flex:2; padding:10px; border-radius:12px; border:none; background:#10b981; color:#ffffff; font-weight:700; cursor:pointer;">Activate Now</button>
+          <div style="display:flex; gap:8px; margin-top:10px;">
+            <input type="text" id="licenseInput" placeholder="${isZh ? '输入兑换码 (如 KY-XXXX-XXXX)' : 'Enter code (e.g. KY-XXXX-XXXX)'}"
+              style="flex:1; min-width:0; padding:9px 10px; border:1px solid ${borderCol}; background:${bgCard}; color:${textMain}; border-radius:10px; font-size:13px; text-transform:uppercase; letter-spacing:0.5px; outline:none;" />
+            <button type="button" onclick="verifyAndActivate()" style="padding:9px 14px; border-radius:10px; border:none; background:${sageGreen}; color:#FAF8F5; font-size:13px; font-weight:600; cursor:pointer; white-space:nowrap;">
+              ${isZh ? '兑换' : 'Redeem'}
+            </button>
           </div>
         </div>
-      `;
-    }
+
+        <div style="margin-bottom:16px;">
+          <div style="font-size:11.5px; font-weight:600; color:${textMuted}; margin-bottom:6px;">
+            ${isZh ? '当前设备已激活训练包：' : 'Activated Packs on This Device:'}
+          </div>
+          ${unlockedHtml}
+        </div>
+
+        <div style="display:flex; justify-content:space-between; align-items:center; padding-top:12px; border-top:1px solid ${borderCol};">
+          <span style="font-size:11.5px; color:${textMuted};">
+            ${isZh ? '💡 支持添加到手机主屏幕离线使用' : '💡 Add to Home Screen for offline use'}
+          </span>
+          <button type="button" onclick="closeLicenseModal()" style="padding:7px 14px; border-radius:10px; border:1px solid ${borderCol}; background:${bgSub}; color:${textMain}; font-size:12.5px; font-weight:600; cursor:pointer;">
+            ${isZh ? '返回练习' : 'Back'}
+          </button>
+        </div>
+
+      </div>
+    `;
   }
 
-  // 3. 注入右上角状态徽章与说明弹窗
+  // 3. 注入右上角克制自然风状态徽章
   function initLicenseUI() {
     const header = document.querySelector('header');
     if (header && !document.getElementById('proStatusBtn')) {
@@ -155,13 +206,15 @@
       btn.id = 'proStatusBtn';
       btn.type = 'button';
       btn.style.cssText = `
-        border: none;
-        padding: 5px 10px;
-        border-radius: 20px;
+        border: 1px solid #5B7A68;
+        background: transparent;
+        color: #5B7A68;
+        padding: 4px 10px;
+        border-radius: 6px;
         font-size: 12px;
-        font-weight: 700;
+        font-weight: 600;
         cursor: pointer;
-        transition: 0.2s;
+        transition: opacity 0.2s;
         white-space: nowrap;
         flex-shrink: 0;
       `;
@@ -177,38 +230,38 @@
         display: none;
         position: fixed;
         inset: 0;
-        background: rgba(15, 23, 42, 0.6);
-        backdrop-filter: blur(4px);
+        background: rgba(25, 24, 23, 0.55);
+        backdrop-filter: blur(3px);
         z-index: 9999;
         align-items: center;
         justify-content: center;
         padding: 16px;
       `;
+      modal.addEventListener('click', function (e) {
+        if (e.target === modal) closeLicenseModal();
+      });
       document.body.appendChild(modal);
     }
 
     renderLicenseModalContent();
-
-    if (window.EchoI18n && typeof window.EchoI18n.applyDomTranslations === 'function') {
-      window.EchoI18n.applyDomTranslations();
-    }
   }
 
   function updateBadgeStyle(btn) {
     if (!btn) btn = document.getElementById('proStatusBtn');
     if (!btn) return;
-    if (PUBLIC_FREE_MODE) {
-      btn.textContent = '🎁 免费全功能版';
-      btn.style.background = '#ecfdf5';
-      btn.style.color = '#059669';
-    } else if (isProActivated()) {
-      btn.textContent = '👑 PRO 永久版';
-      btn.style.background = '#fef3c7';
-      btn.style.color = '#b45309';
+    const isZh = getCurrentLang() === 'zh';
+    const unlockedCount = getUnlockedPacks().length;
+
+    if (unlockedCount > 0) {
+      btn.textContent = isZh ? `📚 语料库 (${unlockedCount})` : `📚 Packs (${unlockedCount})`;
+      btn.style.background = '#5B7A68';
+      btn.style.color = '#FAF8F5';
+      btn.style.borderColor = '#5B7A68';
     } else {
-      btn.textContent = '🔓 升级永久版';
-      btn.style.background = '#10b981';
-      btn.style.color = '#ffffff';
+      btn.textContent = isZh ? '📚 精选语料包' : '📚 Audio Packs';
+      btn.style.background = 'transparent';
+      btn.style.color = '#5B7A68';
+      btn.style.borderColor = '#5B7A68';
     }
   }
 
@@ -217,71 +270,53 @@
     const modal = document.getElementById('licenseModal');
     if (modal) {
       modal.style.display = 'flex';
-      const input = document.getElementById('licenseInput');
-      if (input && isProActivated()) {
-        input.value = localStorage.getItem(LICENSE_KEY) || '';
-      }
     }
   };
-
-
-  
 
   window.closeLicenseModal = function () {
     const modal = document.getElementById('licenseModal');
     if (modal) modal.style.display = 'none';
   };
 
-  window.copyDeviceId = function () {
-    const id = getDeviceId();
-    if (navigator.clipboard) {
-      navigator.clipboard.writeText(id).then(() => alert('设备码已复制：' + id));
-    } else {
-      prompt('请长按复制您的设备码：', id);
-    }
-  };
-
   window.verifyAndActivate = function () {
     const inputEl = document.getElementById('licenseInput');
     if (!inputEl) return;
-    const input = inputEl.value.trim().toUpperCase();
-    const expected = computeExpectedCode(getDeviceId());
-    if (input === expected) {
-      localStorage.setItem(LICENSE_KEY, input);
+    const isZh = getCurrentLang() === 'zh';
+    const matched = validatePackCode(inputEl.value);
+
+    if (matched) {
+      saveUnlockedPack(matched);
       updateBadgeStyle();
-      closeLicenseModal();
-      alert('🎉 激活成功！已为您永久解锁 EchoFlow 全部专业功能！');
+      renderLicenseModalContent();
+      alert(
+        isZh
+          ? `🎉 兑换成功！已激活【${matched.zhName}】正版权益。`
+          : `🎉 Success! Activated [${matched.enName}].`
+      );
     } else {
-      alert('❌ 激活码无效，请核对设备码与激活码是否输入正确。');
+      alert(
+        isZh
+          ? '❌ 兑换码格式有误或未识别，请核对后重新输入（支持字母与短横线）。'
+          : '❌ Invalid pack code. Please check and try again.'
+      );
     }
   };
 
-  // 4. 拦截超出免费额度的导入操作（免费模式下自动放行）
-  function hookFileImportLimit() {
-    if (PUBLIC_FREE_MODE) return;
-    const origHandleFiles = window.handleFiles;
-    if (typeof origHandleFiles === 'function') {
-      window.handleFiles = async function (files) {
-        if (!isProActivated() && typeof window.playlist !== 'undefined') {
-          const currentCount = window.playlist.length;
-          const incomingCount = files ? files.length : 0;
-          if (currentCount >= FREE_MAX_TRACKS || (currentCount + incomingCount) > FREE_MAX_TRACKS) {
-            openLicenseModal();
-            return;
-          }
-        }
-        return origHandleFiles.apply(this, arguments);
-      };
-    }
-  }
+  // 暴露给外部按需调用（例如顶部语言切换时同步刷新徽章）
+  window.EchoLicense = {
+    refreshUI: function () {
+      updateBadgeStyle();
+      const modal = document.getElementById('licenseModal');
+      if (modal && modal.style.display === 'flex') {
+        renderLicenseModalContent();
+      }
+    },
+    getUnlockedPacks: getUnlockedPacks
+  };
 
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => {
-      initLicenseUI();
-      setTimeout(hookFileImportLimit, 300);
-    });
+    document.addEventListener('DOMContentLoaded', initLicenseUI);
   } else {
     initLicenseUI();
-    setTimeout(hookFileImportLimit, 300);
   }
 })();

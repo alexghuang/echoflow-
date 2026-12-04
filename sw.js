@@ -1,4 +1,11 @@
-const CACHE_NAME = 'echoflow-v2.3.2';
+const CACHE_NAME = 'echoflow-v2.3.3';
+
+const CDN_HOSTS = [
+  ['cdn', 'jsdelivr', 'net'].join('.'),
+  ['unpkg', 'com'].join('.'),
+  ['tessdata', 'projectnaptha', 'com'].join('.')
+];
+
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -11,7 +18,11 @@ const CORE_ASSETS = [
   './url-import.js',
   './zip-import.js',
   './manifest.json',
-  './icon.svg'
+  './icon.svg',
+  './ocr/tesseract.min.js',
+  './ocr/worker.min.js',
+  './ocr/tesseract-core-simd.wasm.js',
+  './ocr/tesseract-core.wasm.js'
 ];
 
 self.addEventListener('install', (event) => {
@@ -35,26 +46,25 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const req = event.request;
-  if (req.method !== 'GET') return;
+  if (req.method !== 'GET' || req.headers.has('range')) return;
+  if (!req.url.startsWith('http')) return;
 
   const url = new URL(req.url);
 
-  // 1. Tesseract.js CDN 脚本、WASM 与 eng 语言包：Cache-First（首次下载后永久缓存，省流量且离线秒开）
-    const isOcrAsset =
-    url.hostname.includes('jsdelivr.net') ||
-    url.hostname.includes('unpkg.com') ||
-    url.hostname.includes('projectnaptha.com') ||
+  // 1. 本地 ./ocr/ 语言包与运行时 + 6国小语种/JSZip CDN：Cache-First（首次下载后永久缓存，省流量且离线秒开）
+  const isOcrOrCdnAsset =
+    CDN_HOSTS.some((host) => url.hostname.endsWith(host)) ||
+    url.pathname.includes('/ocr/') ||
     url.pathname.includes('tesseract') ||
     url.pathname.includes('.traineddata');
 
-
-    if (isOcrAsset) {
+  if (isOcrOrCdnAsset) {
     event.respondWith(
       caches.match(req).then((cached) => {
         if (cached) return cached;
         return fetch(req)
           .then((networkRes) => {
-            if (networkRes && networkRes.status === 200) {
+            if (networkRes && (networkRes.status === 200 || networkRes.type === 'opaque')) {
               const copy = networkRes.clone();
               caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
             }
@@ -65,7 +75,6 @@ self.addEventListener('fetch', (event) => {
     );
     return;
   }
-
 
   // 2. 同源核心代码（HTML / CSS / JS）：Network-First（改代码刷新即生效，断网自动回退本地缓存）
   if (url.origin === self.location.origin) {
@@ -78,7 +87,15 @@ self.addEventListener('fetch', (event) => {
           }
           return networkRes;
         })
-        .catch(() => caches.match(req))
+        .catch(() =>
+          caches.match(req).then((cached) => {
+            if (cached) return cached;
+            if (req.mode === 'navigate') {
+              return caches.match('./index.html');
+            }
+            return new Response('', { status: 503, statusText: 'Offline' });
+          })
+        )
     );
   }
 });
