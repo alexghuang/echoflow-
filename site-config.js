@@ -54,10 +54,13 @@
 
     var isZh = lang === 'zh';
 
-    if (homeLink) {
-      homeLink.href = CONFIG.homeUrl;
+        if (homeLink) {
+      var zhHome = ['https:/', ['xingzheji', 'com'].join('.'), ''].join('/');
+      var enHome = ['https:/', ['alexghuang', 'com'].join('.'), ''].join('/');
+      homeLink.href = isZh ? zhHome : enHome;
       homeLink.textContent = isZh ? CONFIG.homeLabelZh : CONFIG.homeLabelEn;
     }
+
 
     if (tipBtn) {
       if (isZh) {
