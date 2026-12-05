@@ -1,4 +1,4 @@
-const CACHE_NAME = 'echoflow-v2.3.3';
+const CACHE_NAME = 'echoflow-v2.3.4';
 
 const CDN_HOSTS = [
   ['cdn', 'jsdelivr', 'net'].join('.'),
@@ -19,6 +19,8 @@ const CORE_ASSETS = [
   './zip-import.js',
   './manifest.json',
   './icon.svg',
+  './icon-192.png',
+  './icon-512.png',
   './ocr/tesseract.min.js',
   './ocr/worker.min.js',
   './ocr/tesseract-core-simd.wasm.js',
