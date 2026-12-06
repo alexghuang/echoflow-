@@ -52,6 +52,15 @@
   }
 
   var FEEDS_POOL = {
+    
+      bbcRealEasy: {
+      id: 'bbcRealEasy',
+      title: 'BBC Real Easy English',
+      tagZh: '日常慢速 · 3-5分钟音频',
+      tagEn: '3-5 Min · Easy Conversation',
+      url: 'https://' + ['podcasts', 'files', 'bbci', 'co', 'uk'].join('.') + '/p0hsrwv5.rss'
+    },
+
     bbc6min: {
       id: 'bbc6min',
       title: 'BBC 6 Minute English',
@@ -166,23 +175,25 @@
     }
   };
 
-  var CN_PRESETS = [
+      var CN_PRESETS = [
+    FEEDS_POOL.bbcRealEasy,
     FEEDS_POOL.bbc6min,
     FEEDS_POOL.bbcIdiom,
     FEEDS_POOL.bbcGrammar,
     FEEDS_POOL.earthSky,
-    FEEDS_POOL.scienceNews,
-    FEEDS_POOL.nasaNews
+    FEEDS_POOL.scienceNews
   ];
 
   var EN_PRESETS = [
+    FEEDS_POOL.bbcRealEasy,
     FEEDS_POOL.bbc6min,
     FEEDS_POOL.bbcIdiom,
     FEEDS_POOL.bbcNewsround,
-    FEEDS_POOL.voaLearning,
-    FEEDS_POOL.earthSky,
-    FEEDS_POOL.nprIndicator
+    FEEDS_POOL.nprIndicator,
+    FEEDS_POOL.earthSky
   ];
+
+
 
   var CN_ALLOWED_DOMAINS = [
     ['bbci', 'co', 'uk'].join('.'),
@@ -775,9 +786,9 @@
       }).join('');
     }
 
-    var catalogIds = cn
+        var catalogIds = cn
       ? ['bbcGrammar', 'earthSky', 'scienceNews', 'nasaNews', 'zenHabits']
-      : ['nprShortWave', 'scienceNews', 'nasaNews', 'bbcGrammar', 'bbcMain', 'nprLifeKit', 'hbrFeed', 'zenHabits', 'hackerNews', 'techCrunch'];
+      : ['nprIndicator', 'nprShortWave', 'nprLifeKit', 'bbcGrammar', 'scienceNews', 'nasaNews', 'zenHabits', 'hackerNews'];
 
     var catEl = document.getElementById('rssCatalogList');
     if (catEl) {
