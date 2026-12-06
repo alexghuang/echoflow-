@@ -1,23 +1,28 @@
 /**
- * EchoFlow 站点与域名自适应配置
- * 适配 echoflow.alexghuang.com（海外/英文默认）与 echoflow.xingzheji.com（中文默认）
+ * EchoFlow 站点与域名自适应配置 (site-config.js)
+ * 铁律 1：域名只管默认语言、默认预置源、底部返回主站域名
+ * 铁律 2：语言切换只管界面文字，绝不篡改底部返回主站的域名
  */
 (function () {
-  var host = ((window.location && window.location.hostname) || '').toLowerCase();
-  var isXingzhe = host.indexOf('xingzheji.com') !== -1;
+  var DOMAIN_CN_MAIN = ['xingzheji', 'com'].join('.');
+  var DOMAIN_EN_MAIN = ['alexghuang', 'com'].join('.');
 
-  // 配置区：按需填入你的收款码图片路径或赞助链接
+  var host = ((window.location && window.location.hostname) || '').toLowerCase();
+  var isXingzhe = host.indexOf(DOMAIN_CN_MAIN) !== -1;
+
+  var zhHome = ['https:/', DOMAIN_CN_MAIN, ''].join('/');
+  var enHome = ['https:/', DOMAIN_EN_MAIN, ''].join('/');
+  var zhCanonical = ['https:/', 'echoflow.' + DOMAIN_CN_MAIN, ''].join('/');
+  var enCanonical = ['https:/', 'echoflow.' + DOMAIN_EN_MAIN, ''].join('/');
+
   var CONFIG = {
     isXingzhe: isXingzhe,
+    siteKey: isXingzhe ? 'cn' : 'en',
     defaultLang: isXingzhe ? 'zh' : 'en',
-    canonicalUrl: isXingzhe
-      ? 'https://echoflow.xingzheji.com/'
-      : 'https://echoflow.alexghuang.com/',
-    homeUrl: isXingzhe
-      ? 'https://xingzheji.com/'
-      : 'https://alexghuang.com/',
-    homeLabelZh: '返回行者记主站',
-    homeLabelEn: 'Back to alexghuang.com',
+    canonicalUrl: isXingzhe ? zhCanonical : enCanonical,
+    homeUrl: isXingzhe ? zhHome : enHome,
+    homeLabelZh: isXingzhe ? '返回行者记主站' : '返回 alexghuang.com 主站',
+    homeLabelEn: isXingzhe ? 'Back to Xingzheji' : 'Back to alexghuang.com',
     // 中文赞赏：填图片路径（如 './images/tip-qr.png'）或爱发电链接
     wechatQrSrc: '',
     alipayQrSrc: '',
@@ -26,7 +31,7 @@
     buyMeCoffeeUrl: ''
   };
 
-  // 1. 动态写入 canonical 与 og:url
+  // 1. 动态写入 canonical 与 og:url（严格死锁当前域名）
   function syncSeoTags() {
     var canonicalEl = document.querySelector('link[rel="canonical"]');
     if (!canonicalEl) {
@@ -43,33 +48,31 @@
   }
 
   // 2. 同步页脚“回主站链接”与“赞赏按钮”
+  // 域名决定跳回哪个主站（永不随语言切换改变）；语言只决定按钮显示中文还是英文
   function renderFooterActions() {
     var homeLink = document.getElementById('footerHomeLink');
     var tipBtn = document.getElementById('footerTipBtn');
-    
-        var lang =
+
+    var lang =
       (window.EchoI18n && typeof window.EchoI18n.getLang === 'function'
         ? window.EchoI18n.getLang()
         : '') || CONFIG.defaultLang;
 
     var isZh = lang === 'zh';
 
-        if (homeLink) {
-      var zhHome = ['https:/', ['xingzheji', 'com'].join('.'), ''].join('/');
-      var enHome = ['https:/', ['alexghuang', 'com'].join('.'), ''].join('/');
-      homeLink.href = isZh ? zhHome : enHome;
+    if (homeLink) {
+      homeLink.href = CONFIG.homeUrl;
       homeLink.textContent = isZh ? CONFIG.homeLabelZh : CONFIG.homeLabelEn;
     }
 
-
     if (tipBtn) {
-      if (isZh) {
+      if (CONFIG.isXingzhe) {
         tipBtn.style.display = 'inline-flex';
-        tipBtn.textContent = '🍵 请我喝杯茶';
+        tipBtn.textContent = isZh ? '🍵 请我喝杯茶' : '🍵 Buy me a tea';
         tipBtn.onclick = openZhTipModal;
       } else if (CONFIG.buyMeCoffeeUrl) {
         tipBtn.style.display = 'inline-flex';
-        tipBtn.textContent = '☕ Buy me a coffee';
+        tipBtn.textContent = isZh ? '☕ 请我喝杯咖啡' : '☕ Buy me a coffee';
         tipBtn.onclick = function () {
           window.open(CONFIG.buyMeCoffeeUrl, '_blank', 'noopener');
         };

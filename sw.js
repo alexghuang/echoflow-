@@ -1,4 +1,4 @@
-const CACHE_NAME = 'echoflow-v2.3.6';
+const CACHE_NAME = 'echoflow-v2.3.7';
 
 const CDN_HOSTS = [
   ['cdn', 'jsdelivr', 'net'].join('.'),

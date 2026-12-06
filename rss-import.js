@@ -1,6 +1,9 @@
 /**
  * EchoFlow Podcast & RSS Importer (rss-import.js)
- * 修复版：兼容 media:content 音频 + 短摘要自动抓全文 + 顶部状态栏联动 + 双轨制隔离
+ * 严格遵循单项目三铁律：
+ * 1. 域名死锁区域配置（默认预置源、代理接口、白名单策略）
+ * 2. 语言切换仅更新 UI 文案，绝不清空当前 RSS 列表或篡改预置源
+ * 3. localStorage 存储 Key 带有域名标识 (_cn / _en)，双站互不串扰
  */
 (function () {
   var DOMAIN_CN_MAIN = ['xingzheji', 'com'].join('.');
@@ -14,16 +17,29 @@
   var MAX_ITEMS = 50;                     // 单源最多加载 50 条
   var FETCH_TIMEOUT_MS = 35000;           // 35 秒超时保护
 
-  var SAVED_FEEDS_KEY = 'echoflow_rss_saved_feeds_v1';
-  var IMPORTED_ITEMS_KEY = 'echoflow_rss_imported_v1';
-
+  // 铁律 1：区域配置只看域名（优先读取 site-config.js 的判定结果）
   function isChinaZone() {
+    if (window.EchoSiteConfig && typeof window.EchoSiteConfig.isXingzhe === 'boolean') {
+      return window.EchoSiteConfig.isXingzhe;
+    }
     var host = (window.location && window.location.hostname) ? window.location.hostname.toLowerCase() : '';
-    if (host.indexOf(DOMAIN_CN_MAIN) !== -1) return true;
-    if (host.indexOf(DOMAIN_EN_MAIN) !== -1) return false;
-    return isUiZh();
+    return host.indexOf(DOMAIN_CN_MAIN) !== -1;
   }
 
+  // 铁律 3：存储 Key 带上域名标识 (_cn / _en)，双站互不串扰
+  function getSiteSuffix() {
+    return isChinaZone() ? 'cn' : 'en';
+  }
+
+  function getSavedFeedsKey() {
+    return 'echoflow_rss_saved_feeds_' + getSiteSuffix() + '_v1';
+  }
+
+  function getImportedItemsKey() {
+    return 'echoflow_rss_imported_' + getSiteSuffix() + '_v1';
+  }
+
+  // 铁律 2：UI 文字语言完全跟随全局 i18n 状态
   function isUiZh() {
     var lang = (window.EchoI18n && typeof window.EchoI18n.getLang === 'function')
       ? window.EchoI18n.getLang()
@@ -237,7 +253,7 @@
 
   function getSavedFeeds() {
     try {
-      var raw = localStorage.getItem(SAVED_FEEDS_KEY);
+      var raw = localStorage.getItem(getSavedFeedsKey());
       var arr = raw ? JSON.parse(raw) : [];
       return Array.isArray(arr) ? arr : [];
     } catch (e) {
@@ -253,7 +269,7 @@
     list.unshift({ title: title || 'Custom RSS', url: url });
     if (list.length > 8) list = list.slice(0, 8);
     try {
-      localStorage.setItem(SAVED_FEEDS_KEY, JSON.stringify(list));
+      localStorage.setItem(getSavedFeedsKey(), JSON.stringify(list));
     } catch (e) {}
     renderSavedFeedsBar();
   }
@@ -261,14 +277,14 @@
   function removeSavedFeed(url) {
     var list = getSavedFeeds().filter(function (item) { return item.url !== url; });
     try {
-      localStorage.setItem(SAVED_FEEDS_KEY, JSON.stringify(list));
+      localStorage.setItem(getSavedFeedsKey(), JSON.stringify(list));
     } catch (e) {}
     renderSavedFeedsBar();
   }
 
   function getImportedSet() {
     try {
-      var raw = localStorage.getItem(IMPORTED_ITEMS_KEY);
+      var raw = localStorage.getItem(getImportedItemsKey());
       var arr = raw ? JSON.parse(raw) : [];
       return Array.isArray(arr) ? arr : [];
     } catch (e) {
@@ -282,7 +298,7 @@
     arr.unshift(epKey);
     if (arr.length > 100) arr = arr.slice(0, 100);
     try {
-      localStorage.setItem(IMPORTED_ITEMS_KEY, JSON.stringify(arr));
+      localStorage.setItem(getImportedItemsKey(), JSON.stringify(arr));
     } catch (e) {}
   }
 
@@ -333,7 +349,9 @@
       if (!allowed) {
         return {
           ok: false,
-          msg: '当前仅支持已收录的安全外语学习与科普源；其他内容您可直接复制文本或拍照导入跟读。'
+          msg: zh
+            ? '当前仅支持已收录的安全外语学习与科普源；其他内容您可直接复制文本或拍照导入跟读。'
+            : 'Only verified language-learning feeds are supported on this site. You can paste text or scan photos directly.'
         };
       }
     }
@@ -351,7 +369,6 @@
   }
 
   function extractAudioUrlFromItem(node) {
-    // 1. 标准 <enclosure url="...">
     var enclosures = node.querySelectorAll('enclosure');
     for (var i = 0; i < enclosures.length; i++) {
       var u = enclosures[i].getAttribute('url') || '';
@@ -360,7 +377,6 @@
         return u;
       }
     }
-    // 2. <media:content url="...">（BBC / VOA 常用）
     var mediaContents = node.getElementsByTagName('media:content');
     for (var j = 0; j < mediaContents.length; j++) {
       var mu = mediaContents[j].getAttribute('url') || '';
@@ -370,7 +386,6 @@
         return mu;
       }
     }
-    // 3. Atom <link rel="enclosure" href="...">
     var linkEnc = node.querySelector('link[rel="enclosure"]');
     if (linkEnc && linkEnc.getAttribute('href')) {
       return linkEnc.getAttribute('href');
@@ -477,7 +492,6 @@
     }
   }
 
-  // 当短图文 RSS 仅提供 1 句话摘要时，自动通过代理提取原网页正文段落
   async function fetchFullArticleText(articleUrl) {
     if (!articleUrl || !/^https?:\/\//i.test(articleUrl)) return '';
     var secureUrl = articleUrl.replace(/^http:\/\//i, 'https://');
@@ -496,6 +510,17 @@
     } catch (e) {
       return '';
     }
+  }
+
+  function inferAudioMime(ext) {
+    var map = {
+      '.mp3': 'audio/mpeg',
+      '.m4a': 'audio/mp4',
+      '.wav': 'audio/wav',
+      '.ogg': 'audio/ogg',
+      '.aac': 'audio/aac'
+    };
+    return map[ext] || 'audio/mpeg';
   }
 
   async function importEpisode(idx) {
@@ -545,7 +570,7 @@
       return;
     }
 
-    // 分支 B：音频播客 -> 通过 Worker 代理下载 MP3 流并封装 File 送入 handleFiles
+    // 分支 B：音频播客 -> 通过 Worker 代理下载 MP3 流并封装标准 audio/* File 送入 handleFiles
     activeEpisodeId = ep.id;
     renderEpisodeList();
     showStatus(zh ? '⏳ 正在下载播客音频（≤15MB）...' : '⏳ Downloading podcast audio (≤15MB)...', false, true);
@@ -572,12 +597,17 @@
       var safeTitle = sanitizeFilename(currentChannelTitle + '_' + ep.title);
       var extMatch = secureAudioUrl.match(/\.(mp3|m4a|wav|ogg|aac)(\?|$)/i);
       var ext = extMatch ? ('.' + extMatch[1].toLowerCase()) : '.mp3';
-      var file = new File([blob], safeTitle + ext, { type: blob.type || 'audio/mpeg' });
+      var standardMime = (blob.type && blob.type.indexOf('audio/') === 0) ? blob.type : inferAudioMime(ext);
+      var file = new File([blob], safeTitle + ext, { type: standardMime });
 
       if (typeof window.handleFiles === 'function') {
         await window.handleFiles([file]);
         markEpisodeImported(ep.id);
         showStatus(zh ? '✅ 音频已导入并完成声波断句！' : '✅ Audio imported & sliced!', false, true);
+        var segWrap = document.getElementById('segmentList');
+        if (segWrap && typeof segWrap.scrollIntoView === 'function') {
+          segWrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
       } else {
         throw new Error('handleFiles missing');
       }
@@ -698,9 +728,15 @@
     if (moreTitleEl) moreTitleEl.textContent = zh ? '📚 扩展推荐资源库（点击一键填入）' : '📚 More Recommended Feeds (Tap to Fill)';
 
     if (policyEl) {
-      policyEl.textContent = cn
-        ? '仅限外语学习与科普用途；支持白名单内安全源，单集音频 ≤ 15MB / 短图文 ≤ 5,000 字。'
-        : 'For language learning & personal study. Supports HTTPS RSS feeds (audio ≤ 15MB / text ≤ 5,000 chars).';
+      if (cn) {
+        policyEl.textContent = zh
+          ? '仅限外语学习与科普用途；支持白名单内安全源，单集音频 ≤ 15MB / 短图文 ≤ 5,000 字。'
+          : 'For language learning & science study only. Supports verified safe feeds (audio ≤ 15MB / text ≤ 5,000 chars).';
+      } else {
+        policyEl.textContent = zh
+          ? '仅供个人语言学习使用；支持任意 HTTPS RSS 源，单集音频 ≤ 15MB / 短图文 ≤ 5,000 字。'
+          : 'For language learning & personal study. Supports HTTPS RSS feeds (audio ≤ 15MB / text ≤ 5,000 chars).';
+      }
     }
 
     var presets = cn ? CN_PRESETS : EN_PRESETS;
