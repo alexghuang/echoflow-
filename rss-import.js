@@ -479,14 +479,27 @@
       console.error('RSS fetch failed:', err);
       allParsedEpisodes = [];
       renderEpisodeList();
-      showStatus(
-        zh
-          ? '❌ 解析失败：该源暂时无法连接或格式不兼容，请更换其他精选频道或稍后重试。'
-          : '❌ Failed to load feed. Please verify the RSS URL or try another channel.',
-        true,
-        false
-      );
+      var errMsg = (err && err.message) ? String(err.message) : '';
+      var isBrowserBlock = errMsg.indexOf('Failed to fetch') !== -1 || errMsg.indexOf('NetworkError') !== -1 || errMsg.indexOf('Load failed') !== -1;
+      if (isBrowserBlock) {
+        showStatus(
+          zh
+            ? '❌ 当前手机内置浏览器拦截了代理请求（或网络波动）。请尝试关闭浏览器“广告拦截/省流模式”，或使用 Chrome / Edge / Safari 打开本页。'
+            : '❌ Connection blocked by browser privacy/data-saver settings or network error. Please try Chrome / Safari / Edge.',
+          true,
+          false
+        );
+      } else {
+        showStatus(
+          zh
+            ? '❌ 解析失败 (' + escapeHtml(errMsg) + ')：请更换其他精选频道或稍后重试。'
+            : '❌ Failed to load feed (' + escapeHtml(errMsg) + '). Please try another channel.',
+          true,
+          false
+        );
+      }
     } finally {
+
       isFetchingFeed = false;
       if (fetchBtn) fetchBtn.disabled = false;
     }
