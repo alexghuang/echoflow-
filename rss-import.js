@@ -1,9 +1,8 @@
 /**
  * EchoFlow Podcast & RSS Importer (rss-import.js)
- * 双轨制隔离配置 + 音视频/短图文双模兼容 + 原生零依赖 XML 解析
+ * 修复版：兼容 media:content 音频 + 短摘要自动抓全文 + 顶部状态栏联动 + 双轨制隔离
  */
 (function () {
-  // 1. 严格遵循域名防折叠规范（全部使用数组拼接）
   var DOMAIN_CN_MAIN = ['xingzheji', 'com'].join('.');
   var DOMAIN_EN_MAIN = ['alexghuang', 'com'].join('.');
   var PROXY_CN = 'https://' + ['rss', 'xingzheji', 'com'].join('.') + '/?url=';
@@ -11,20 +10,18 @@
 
   var MAX_AUDIO_BYTES = 15 * 1024 * 1024; // 15MB 硬上限
   var MAX_TEXT_CHARS = 5000;              // 短图文上限 5,000 字符
-  var PAGE_SIZE = 10;                     // 首屏展示 10 条，每次展开 10 条
+  var PAGE_SIZE = 10;                     // 首屏展示 10 条
   var MAX_ITEMS = 50;                     // 单源最多加载 50 条
-  var FETCH_TIMEOUT_MS = 30000;           // 30 秒超时保护
+  var FETCH_TIMEOUT_MS = 35000;           // 35 秒超时保护
 
   var SAVED_FEEDS_KEY = 'echoflow_rss_saved_feeds_v1';
   var IMPORTED_ITEMS_KEY = 'echoflow_rss_imported_v1';
 
-  // 2. 双轨制环境判断（域名死锁优先，本地调试回退界面语言）
   function isChinaZone() {
     var host = (window.location && window.location.hostname) ? window.location.hostname.toLowerCase() : '';
     if (host.indexOf(DOMAIN_CN_MAIN) !== -1) return true;
     if (host.indexOf(DOMAIN_EN_MAIN) !== -1) return false;
-    var lang = (window.EchoI18n && window.EchoI18n.currentLang) || document.documentElement.lang || 'en';
-    return String(lang).toLowerCase().indexOf('zh') === 0;
+    return isUiZh();
   }
 
   function isUiZh() {
@@ -34,80 +31,78 @@
     return String(lang).toLowerCase().indexOf('zh') === 0;
   }
 
-
   function getProxyBase() {
     return isChinaZone() ? PROXY_CN : PROXY_EN;
   }
 
-  // 3. 预设源与白名单配置（全部域名数组防折叠）
   var FEEDS_POOL = {
     bbc6min: {
       id: 'bbc6min',
       title: 'BBC 6 Minute English',
-      tagZh: '英式科普 · 6分钟',
-      tagEn: '6 Min · Science & Life',
-      url: 'https://' + ['feeds', 'bbci', 'co', 'uk'].join('.') + '/learningenglish/english/features/6-minute-english/rss'
+      tagZh: '英式科普 · 6分钟音频',
+      tagEn: '6 Min · Audio Podcast',
+      url: 'https://' + ['podcasts', 'files', 'bbci', 'co', 'uk'].join('.') + '/p02pc9tn.rss'
     },
     bbcIdiom: {
       id: 'bbcIdiom',
       title: 'BBC The English We Speak',
-      tagZh: '地道习语 · 3分钟',
-      tagEn: '3 Min · Daily Idioms',
-      url: 'https://' + ['podcasts', 'files', 'bbci', 'co', 'uk'].join('.') + '/p02pc9tn.rss'
+      tagZh: '地道习语 · 3分钟音频',
+      tagEn: '3 Min · Idioms Audio',
+      url: 'https://' + ['podcasts', 'files', 'bbci', 'co', 'uk'].join('.') + '/p02pc9zn.rss'
     },
     bbcGrammar: {
       id: 'bbcGrammar',
       title: 'BBC 6 Minute Grammar',
-      tagZh: '实用语法 · 6分钟',
-      tagEn: '6 Min · Grammar',
+      tagZh: '实用语法 · 6分钟音频',
+      tagEn: '6 Min · Grammar Audio',
       url: 'https://' + ['podcasts', 'files', 'bbci', 'co', 'uk'].join('.') + '/p02pc9wq.rss'
     },
     bbcNewsround: {
       id: 'bbcNewsround',
       title: 'BBC Newsround',
-      tagZh: '趣味新闻 · 短图文',
+      tagZh: '趣味新闻 · 短图文TTS',
       tagEn: 'Short Text · Youth News',
       url: 'https://' + ['feeds', 'bbci', 'co', 'uk'].join('.') + '/newsround/rss.xml'
     },
     voaLearning: {
       id: 'voaLearning',
       title: 'VOA Learning English',
-      tagZh: '慢速美音 · 3-5分钟',
-      tagEn: '3-5 Min · Slow US English',
-      url: 'https://' + ['learningenglish', 'voanews', 'com'].join('.') + '/api/z$pyvev$po'
+      tagZh: '慢速美音 · 音频播客',
+      tagEn: 'Slow US English · Audio',
+      url: 'https://' + ['learningenglish', 'voanews', 'com'].join('.') + '/podcast/?count=20&zoneId=1689'
     },
     earthSky: {
       id: 'earthSky',
       title: 'EarthSky',
-      tagZh: '自然天文 · 短科普',
+      tagZh: '自然天文 · 短科普TTS',
       tagEn: 'Short Text · Nature & Space',
       url: 'https://' + ['earthsky', 'org'].join('.') + '/feed/'
     },
     nprIndicator: {
       id: 'nprIndicator',
       title: 'NPR The Indicator',
-      tagZh: '商业经济 · 7-9分钟',
-      tagEn: '7-9 Min · Business',
+      tagZh: '商业经济 · 8分钟音频',
+      tagEn: '8 Min · Business Audio',
       url: 'https://' + ['feeds', 'npr', 'org'].join('.') + '/510325/podcast.xml'
     },
     nprShortWave: {
       id: 'nprShortWave',
       title: 'NPR Short Wave',
-      tagZh: '趣味科学 · 5-8分钟',
-      tagEn: '5-8 Min · Fun Science',
+      tagZh: '趣味科学 · 8分钟音频',
+      tagEn: '8 Min · Science Audio',
       url: 'https://' + ['feeds', 'npr', 'org'].join('.') + '/510351/podcast.xml'
     },
     scienceNews: {
       id: 'scienceNews',
       title: 'Science News Explores',
-      tagZh: '青少年科学 · 短图文',
+      tagZh: '青少年科学 · 短图文TTS',
       tagEn: 'Short Text · Science',
       url: 'https://' + ['www', 'snexplores', 'org'].join('.') + '/feed'
     },
     nasaNews: {
       id: 'nasaNews',
       title: 'NASA Breaking News',
-      tagZh: '太空探索 · 短新闻稿',
+      tagZh: '太空探索 · 短新闻TTS',
       tagEn: 'Short Text · Space',
       url: 'https://' + ['www', 'nasa', 'gov'].join('.') + '/news-release/feed/'
     },
@@ -121,8 +116,8 @@
     nprLifeKit: {
       id: 'nprLifeKit',
       title: 'NPR Life Kit',
-      tagZh: '生活效率指南 · 8-12分钟',
-      tagEn: '8-12 Min · Life Tips',
+      tagZh: '生活效率指南 · 音频',
+      tagEn: 'Life Tips · Audio',
       url: 'https://' + ['feeds', 'npr', 'org'].join('.') + '/510338/podcast.xml'
     },
     hbrFeed: {
@@ -135,7 +130,7 @@
     zenHabits: {
       id: 'zenHabits',
       title: 'Zen Habits',
-      tagZh: '极简自律短文 · 句式工整',
+      tagZh: '极简自律短文 · TTS',
       tagEn: 'Short Text · Mindfulness',
       url: 'https://' + ['zenhabits', 'net'].join('.') + '/feed/'
     },
@@ -149,13 +144,12 @@
     techCrunch: {
       id: 'techCrunch',
       title: 'TechCrunch',
-      tagZh: '互联网与 AI 快讯摘要',
+      tagZh: '互联网与 AI 快讯',
       tagEn: 'Short Text · AI & Tech',
       url: 'https://' + ['techcrunch', 'com'].join('.') + '/feed/'
     }
   };
 
-  // 国内区 6 黄金源（纯学习与自然科学，避开时政新闻）
   var CN_PRESETS = [
     FEEDS_POOL.bbc6min,
     FEEDS_POOL.bbcIdiom,
@@ -165,7 +159,6 @@
     FEEDS_POOL.nasaNews
   ];
 
-  // 海外区 6 黄金源
   var EN_PRESETS = [
     FEEDS_POOL.bbc6min,
     FEEDS_POOL.bbcIdiom,
@@ -175,7 +168,6 @@
     FEEDS_POOL.nprIndicator
   ];
 
-  // 国内区白名单根域名（严格防折叠）
   var CN_ALLOWED_DOMAINS = [
     ['bbci', 'co', 'uk'].join('.'),
     ['earthsky', 'org'].join('.'),
@@ -205,12 +197,11 @@
       .slice(0, 64);
   }
 
-  // 4 步原生文本清洗流水线（防 XSS + 剥离 HTML + 清理噪音 + 5000字截断）
   function cleanRssHtmlToText(rawHtml) {
     if (!rawHtml) return '';
     try {
       var doc = new DOMParser().parseFromString(String(rawHtml), 'text/html');
-      var badTags = doc.querySelectorAll('script, style, iframe, object, embed, img, figure, noscript');
+      var badTags = doc.querySelectorAll('script, style, iframe, object, embed, img, figure, noscript, nav, header, footer');
       for (var i = 0; i < badTags.length; i++) {
         badTags[i].remove();
       }
@@ -295,18 +286,23 @@
     } catch (e) {}
   }
 
-  function showStatus(msg, isError) {
+  function showStatus(msg, isError, syncTopBadge) {
     var banner = document.getElementById('rssStatusBanner');
-    if (!banner) return;
-    if (!msg) {
-      banner.style.display = 'none';
-      return;
+    if (banner) {
+      if (!msg) {
+        banner.style.display = 'none';
+      } else {
+        banner.style.display = 'block';
+        banner.textContent = msg;
+        banner.style.background = isError ? 'var(--danger-bg)' : 'var(--primary-light)';
+        banner.style.color = isError ? 'var(--danger)' : 'var(--primary)';
+        banner.style.border = isError ? '1px solid var(--danger-border)' : '1px solid rgba(91, 122, 104, 0.3)';
+      }
     }
-    banner.style.display = 'block';
-    banner.textContent = msg;
-    banner.style.background = isError ? 'rgba(239, 68, 68, 0.1)' : 'rgba(16, 185, 129, 0.1)';
-    banner.style.color = isError ? '#dc2626' : '#059669';
-    banner.style.border = isError ? '1px solid rgba(239, 68, 68, 0.25)' : '1px solid rgba(16, 185, 129, 0.25)';
+    if (syncTopBadge && msg) {
+      var badge = document.getElementById('statusBadge');
+      if (badge) badge.textContent = msg;
+    }
   }
 
   function validateFeedUrl(rawUrl) {
@@ -348,11 +344,38 @@
     var controller = new AbortController();
     var timer = setTimeout(function () { controller.abort(); }, timeoutMs || FETCH_TIMEOUT_MS);
     try {
-      var res = await fetch(url, { signal: controller.signal });
-      return res;
+      return await fetch(url, { signal: controller.signal });
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  function extractAudioUrlFromItem(node) {
+    // 1. 标准 <enclosure url="...">
+    var enclosures = node.querySelectorAll('enclosure');
+    for (var i = 0; i < enclosures.length; i++) {
+      var u = enclosures[i].getAttribute('url') || '';
+      var t = enclosures[i].getAttribute('type') || '';
+      if (u && (t.indexOf('audio') !== -1 || /\.(mp3|m4a|wav|ogg|aac)(\?|$)/i.test(u))) {
+        return u;
+      }
+    }
+    // 2. <media:content url="...">（BBC / VOA 常用）
+    var mediaContents = node.getElementsByTagName('media:content');
+    for (var j = 0; j < mediaContents.length; j++) {
+      var mu = mediaContents[j].getAttribute('url') || '';
+      var mt = mediaContents[j].getAttribute('type') || '';
+      var mm = mediaContents[j].getAttribute('medium') || '';
+      if (mu && (mm === 'audio' || mt.indexOf('audio') !== -1 || /\.(mp3|m4a|wav|ogg|aac)(\?|$)/i.test(mu))) {
+        return mu;
+      }
+    }
+    // 3. Atom <link rel="enclosure" href="...">
+    var linkEnc = node.querySelector('link[rel="enclosure"]');
+    if (linkEnc && linkEnc.getAttribute('href')) {
+      return linkEnc.getAttribute('href');
+    }
+    return '';
   }
 
   async function loadRssFeed(rawUrl, presetTitle) {
@@ -360,7 +383,7 @@
     var zh = isUiZh();
     var check = validateFeedUrl(rawUrl);
     if (!check.ok) {
-      showStatus(check.msg, true);
+      showStatus(check.msg, true, false);
       return;
     }
 
@@ -370,7 +393,7 @@
     isFetchingFeed = true;
     var fetchBtn = document.getElementById('rssFetchBtn');
     if (fetchBtn) fetchBtn.disabled = true;
-    showStatus(zh ? '⏳ 正在解析节目列表...' : '⏳ Fetching & parsing feed...', false);
+    showStatus(zh ? '⏳ 正在解析节目列表...' : '⏳ Fetching & parsing feed...', false, false);
 
     try {
       var proxyUrl = getProxyBase() + encodeURIComponent(check.url);
@@ -401,21 +424,7 @@
         var durNode = node.getElementsByTagName('itunes:duration')[0];
         var duration = durNode ? durNode.textContent.trim() : '';
 
-        var enclosure = node.querySelector('enclosure');
-        var audioUrl = '';
-        if (enclosure) {
-          var encUrl = enclosure.getAttribute('url') || '';
-          var encType = enclosure.getAttribute('type') || '';
-          if (encUrl && (encType.indexOf('audio') !== -1 || /\.(mp3|m4a|wav|ogg|aac)(\?|$)/i.test(encUrl))) {
-            audioUrl = encUrl;
-          }
-        }
-        if (!audioUrl) {
-          var linkEnc = node.querySelector('link[rel="enclosure"]');
-          if (linkEnc && linkEnc.getAttribute('href')) {
-            audioUrl = linkEnc.getAttribute('href');
-          }
-        }
+        var audioUrl = extractAudioUrlFromItem(node);
 
         var contentEncoded = node.getElementsByTagName('content:encoded')[0];
         var descNode = node.querySelector('description, summary, content');
@@ -423,10 +432,12 @@
         var cleanText = cleanRssHtmlToText(rawBody);
 
         var linkNode = node.querySelector('link');
+        var articleUrl = '';
+        if (linkNode) {
+          articleUrl = (linkNode.getAttribute('href') || linkNode.textContent || '').trim();
+        }
         var guidNode = node.querySelector('guid, id');
-        var epId = (guidNode && guidNode.textContent.trim()) ||
-          (linkNode && (linkNode.getAttribute('href') || linkNode.textContent.trim())) ||
-          (check.url + '#' + idx);
+        var epId = (guidNode && guidNode.textContent.trim()) || articleUrl || (check.url + '#' + idx);
 
         return {
           id: epId,
@@ -434,6 +445,7 @@
           pubDate: pubDate,
           duration: duration,
           audioUrl: audioUrl,
+          articleUrl: articleUrl,
           cleanText: cleanText
         };
       });
@@ -444,6 +456,7 @@
         zh
           ? '✅ 已加载「' + currentChannelTitle + '」共 ' + allParsedEpisodes.length + ' 期节目'
           : '✅ Loaded "' + currentChannelTitle + '" (' + allParsedEpisodes.length + ' episodes)',
+        false,
         false
       );
       renderEpisodeList();
@@ -455,11 +468,33 @@
         zh
           ? '❌ 解析失败：该源暂时无法连接或格式不兼容，请更换其他精选频道或稍后重试。'
           : '❌ Failed to load feed. Please verify the RSS URL or try another channel.',
-        true
+        true,
+        false
       );
     } finally {
       isFetchingFeed = false;
       if (fetchBtn) fetchBtn.disabled = false;
+    }
+  }
+
+  // 当短图文 RSS 仅提供 1 句话摘要时，自动通过代理提取原网页正文段落
+  async function fetchFullArticleText(articleUrl) {
+    if (!articleUrl || !/^https?:\/\//i.test(articleUrl)) return '';
+    var secureUrl = articleUrl.replace(/^http:\/\//i, 'https://');
+    try {
+      var res = await fetchWithTimeout(getProxyBase() + encodeURIComponent(secureUrl), 15000);
+      if (!res.ok) return '';
+      var html = await res.text();
+      var doc = new DOMParser().parseFromString(html, 'text/html');
+      var container = doc.querySelector('article, main, [role="main"], .entry-content, .post-content') || doc.body;
+      if (!container) return '';
+      var paras = Array.from(container.querySelectorAll('p'))
+        .map(function (p) { return (p.textContent || '').trim(); })
+        .filter(function (t) { return t.length >= 35 && !/^cookie|subscribe|sign up|copyright/i.test(t); });
+      if (paras.length === 0) return '';
+      return cleanRssHtmlToText(paras.join('\n\n'));
+    } catch (e) {
+      return '';
     }
   }
 
@@ -468,11 +503,25 @@
     if (!ep || activeEpisodeId) return;
     var zh = isUiZh();
 
-    // 分支 A：短图文 RSS -> 直接导入 Text TTS 引擎
+    // 分支 A：短图文 RSS -> 摘要过短时自动抓取全文后导入 Text TTS 引擎
     if (!ep.audioUrl) {
-      var fullText = (ep.title ? ep.title + '.\n\n' : '') + (ep.cleanText || '');
+      activeEpisodeId = ep.id;
+      renderEpisodeList();
+      var bodyText = ep.cleanText || '';
+      if (bodyText.length < 150 && ep.articleUrl) {
+        showStatus(zh ? '⏳ 正在提取完整文章正文...' : '⏳ Extracting full article text...', false, true);
+        var fullFetched = await fetchFullArticleText(ep.articleUrl);
+        if (fullFetched && fullFetched.length > bodyText.length) {
+          bodyText = fullFetched;
+          ep.cleanText = fullFetched;
+        }
+      }
+      activeEpisodeId = '';
+      renderEpisodeList();
+
+      var fullText = (ep.title ? ep.title + '.\n\n' : '') + bodyText;
       if (!fullText.trim()) {
-        showStatus(zh ? '❌ 该条目正文为空，无法导入跟读。' : '❌ Empty article text.', true);
+        showStatus(zh ? '❌ 该条目正文为空，无法导入跟读。' : '❌ Empty article text.', true, false);
         return;
       }
       var ttsArea = document.getElementById('ttsInputArea');
@@ -491,7 +540,7 @@
         }
         markEpisodeImported(ep.id);
         renderEpisodeList();
-        showStatus(zh ? '✅ 短图文已导入文本跟读区！' : '✅ Article imported to Text TTS!', false);
+        showStatus(zh ? '✅ 短图文已导入文本跟读区！' : '✅ Article imported to Text TTS!', false, true);
       }
       return;
     }
@@ -499,10 +548,11 @@
     // 分支 B：音频播客 -> 通过 Worker 代理下载 MP3 流并封装 File 送入 handleFiles
     activeEpisodeId = ep.id;
     renderEpisodeList();
-    showStatus(zh ? '⏳ 正在通过代理下载音频流（≤15MB）...' : '⏳ Downloading audio via proxy (≤15MB)...', false);
+    showStatus(zh ? '⏳ 正在下载播客音频（≤15MB）...' : '⏳ Downloading podcast audio (≤15MB)...', false, true);
 
     try {
-      var audioProxyUrl = getProxyBase() + encodeURIComponent(ep.audioUrl);
+      var secureAudioUrl = ep.audioUrl.replace(/^http:\/\//i, 'https://');
+      var audioProxyUrl = getProxyBase() + encodeURIComponent(secureAudioUrl);
       var res = await fetchWithTimeout(audioProxyUrl, FETCH_TIMEOUT_MS);
       if (!res.ok) throw new Error('Audio HTTP ' + res.status);
 
@@ -512,19 +562,22 @@
       }
 
       var blob = await res.blob();
+      if (!blob || blob.size === 0) {
+        throw new Error('EMPTY_AUDIO');
+      }
       if (blob.size > MAX_AUDIO_BYTES) {
         throw new Error('SIZE_LIMIT');
       }
 
       var safeTitle = sanitizeFilename(currentChannelTitle + '_' + ep.title);
-      var extMatch = ep.audioUrl.match(/\.(mp3|m4a|wav|ogg|aac)(\?|$)/i);
+      var extMatch = secureAudioUrl.match(/\.(mp3|m4a|wav|ogg|aac)(\?|$)/i);
       var ext = extMatch ? ('.' + extMatch[1].toLowerCase()) : '.mp3';
       var file = new File([blob], safeTitle + ext, { type: blob.type || 'audio/mpeg' });
 
       if (typeof window.handleFiles === 'function') {
         await window.handleFiles([file]);
         markEpisodeImported(ep.id);
-        showStatus(zh ? '✅ 音频已导入并完成声波断句！' : '✅ Audio imported & sliced!', false);
+        showStatus(zh ? '✅ 音频已导入并完成声波断句！' : '✅ Audio imported & sliced!', false, true);
       } else {
         throw new Error('handleFiles missing');
       }
@@ -535,6 +588,7 @@
           zh
             ? '⚠️ 单集音频超过 15MB 限制，为保障手机解码流畅已取消加载，请选择 15 分钟内节目或本地导入。'
             : '⚠️ Episode exceeds the 15MB limit. Please choose a shorter episode (~15 mins) or import a local file.',
+          true,
           true
         );
       } else {
@@ -542,6 +596,7 @@
           zh
             ? '❌ 音频下载超时或源站限制，建议重试或选择其他节目。'
             : '❌ Audio download timed out or blocked by host. Please try again.',
+          true,
           true
         );
       }
@@ -581,10 +636,10 @@
         ? (zh ? '导入中...' : 'Loading...')
         : (isAudio ? (zh ? '导入跟读' : 'Shadow Audio') : (zh ? '导入朗读' : 'Shadow Text'));
 
-      return '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:10px;border:1px solid var(--border,#e2e8f0);background:var(--bg,#f8fafc);">' +
+      return '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:10px;border:1px solid var(--border);background:var(--control-bg);">' +
         '<div style="flex:1;min-width:0;">' +
-        '<div style="font-size:13px;font-weight:600;color:var(--text-main,#1e293b);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="' + escapeHtml(ep.title) + '">' + escapeHtml(ep.title) + '</div>' +
-        '<div style="font-size:11px;color:var(--text-sub,#64748b);margin-top:2px;">' + escapeHtml(metaParts.join(' · ')) + '</div>' +
+        '<div style="font-size:13px;font-weight:600;color:var(--text-main);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="' + escapeHtml(ep.title) + '">' + escapeHtml(ep.title) + '</div>' +
+        '<div style="font-size:11px;color:var(--text-sub);margin-top:2px;">' + escapeHtml(metaParts.join(' · ')) + '</div>' +
         '</div>' +
         '<button type="button" class="btn-sec btn-mini" style="white-space:nowrap;flex-shrink:0;" ' + (activeEpisodeId ? 'disabled' : '') + ' onclick="window.EchoRss.importEp(' + idx + ')">' + escapeHtml(btnLabel) + '</button>' +
         '</div>';
@@ -615,8 +670,8 @@
     wrap.style.display = 'flex';
     var label = '<span style="font-size:11px;color:var(--text-sub);align-self:center;">' + (zh ? '📌 已存频道：' : '📌 Saved:') + '</span>';
     var chips = list.map(function (item, idx) {
-      return '<span style="display:inline-flex;align-items:center;gap:4px;font-size:11px;padding:3px 8px;border-radius:999px;background:var(--bg,#f1f5f9);border:1px solid var(--border,#e2e8f0);">' +
-        '<a href="javascript:void(0)" style="text-decoration:none;color:var(--text-main,#1e293b);max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" onclick="window.EchoRss.loadSaved(' + idx + ')">' + escapeHtml(item.title) + '</a>' +
+      return '<span style="display:inline-flex;align-items:center;gap:4px;font-size:11px;padding:3px 8px;border-radius:999px;background:var(--control-bg);border:1px solid var(--border);">' +
+        '<a href="javascript:void(0)" style="text-decoration:none;color:var(--text-main);max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" onclick="window.EchoRss.loadSaved(' + idx + ')">' + escapeHtml(item.title) + '</a>' +
         '<span style="cursor:pointer;color:var(--text-sub);font-weight:bold;" onclick="window.EchoRss.delSaved(' + idx + ')">×</span>' +
         '</span>';
     }).join('');
@@ -648,20 +703,18 @@
         : 'For language learning & personal study. Supports HTTPS RSS feeds (audio ≤ 15MB / text ≤ 5,000 chars).';
     }
 
-    // 渲染 6 个内置黄金源按钮
     var presets = cn ? CN_PRESETS : EN_PRESETS;
     var gridEl = document.getElementById('rssPresetGrid');
     if (gridEl) {
       gridEl.innerHTML = presets.map(function (p) {
         var sub = zh ? p.tagZh : p.tagEn;
         return '<button type="button" class="btn-sec" style="text-align:left;padding:7px 10px;border-radius:10px;display:flex;flex-direction:column;gap:2px;" onclick="window.EchoRss.loadPreset(\'' + p.id + '\')">' +
-          '<span style="font-size:12px;font-weight:700;color:var(--text-main,#1e293b);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:100%;">' + escapeHtml(p.title) + '</span>' +
-          '<span style="font-size:10px;color:var(--text-sub,#64748b);">' + escapeHtml(sub) + '</span>' +
+          '<span style="font-size:12px;font-weight:700;color:var(--text-main);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:100%;">' + escapeHtml(p.title) + '</span>' +
+          '<span style="font-size:10px;color:var(--text-sub);">' + escapeHtml(sub) + '</span>' +
           '</button>';
       }).join('');
     }
 
-    // 渲染快捷试听标签 & 扩展推荐库（按双轨制自动隔离过滤）
     var quickList = cn
       ? [FEEDS_POOL.zenHabits, FEEDS_POOL.bbcGrammar, FEEDS_POOL.nasaNews]
       : [FEEDS_POOL.nprShortWave, FEEDS_POOL.nasaNews, FEEDS_POOL.zenHabits];
@@ -683,9 +736,9 @@
         var item = FEEDS_POOL[id];
         if (!item) return '';
         var desc = zh ? item.tagZh : item.tagEn;
-        return '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 8px;border-radius:8px;background:var(--bg,#f8fafc);">' +
+        return '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 8px;border-radius:8px;background:var(--control-bg);">' +
           '<div style="min-width:0;flex:1;">' +
-          '<div style="font-weight:600;color:var(--text-main,#1e293b);">' + escapeHtml(item.title) + '</div>' +
+          '<div style="font-weight:600;color:var(--text-main);">' + escapeHtml(item.title) + '</div>' +
           '<div style="font-size:11px;color:var(--text-sub);">' + escapeHtml(desc) + '</div>' +
           '</div>' +
           '<button type="button" class="btn-sec btn-mini" onclick="window.EchoRss.loadPreset(\'' + item.id + '\')">' + (zh ? '填入解析' : 'Use') + '</button>' +
@@ -697,7 +750,7 @@
     renderEpisodeList();
   }
 
-    function injectRssPanel() {
+  function injectRssPanel() {
     var anchor = document.getElementById('cloudGuideBar') || document.getElementById('urlImportBox') || document.getElementById('dropZone');
     if (!anchor || document.getElementById('rssImportPanel')) return;
 
@@ -731,15 +784,14 @@
 
     anchor.parentNode.insertBefore(panel, anchor.nextSibling);
     renderPanelContent();
-      
-    // 挂接全局语言热切换钩子，实时刷新面板双语标签（合规与代理始终死锁域名）
+    setTimeout(renderPanelContent, 400);
+
     var prevLangHook = window.onEchoFlowLangChanged;
     window.onEchoFlowLangChanged = function (newLang) {
       if (typeof prevLangHook === 'function') prevLangHook(newLang);
       renderPanelContent();
     };
   }
-
 
   window.EchoRss = {
     loadPreset: function (id) {
