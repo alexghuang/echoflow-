@@ -1,9 +1,14 @@
-const CACHE_NAME = 'echoflow-v2.3.4';
+const CACHE_NAME = 'echoflow-v2.3.5';
 
 const CDN_HOSTS = [
   ['cdn', 'jsdelivr', 'net'].join('.'),
   ['unpkg', 'com'].join('.'),
   ['tessdata', 'projectnaptha', 'com'].join('.')
+];
+
+const RSS_PROXY_HOSTS = [
+  ['rss', 'alexghuang', 'com'].join('.'),
+  ['rss', 'xingzheji', 'com'].join('.')
 ];
 
 const CORE_ASSETS = [
@@ -17,6 +22,7 @@ const CORE_ASSETS = [
   './license.js',
   './url-import.js',
   './zip-import.js',
+  './rss-import.js',
   './manifest.json',
   './icon.svg',
   './icon-192.png',
@@ -52,6 +58,11 @@ self.addEventListener('fetch', (event) => {
   if (!req.url.startsWith('http')) return;
 
   const url = new URL(req.url);
+
+  // 0. 双端播客 RSS 代理接口：直接走网络（Network-Only），不被离线缓存拦截
+  if (RSS_PROXY_HOSTS.includes(url.hostname)) {
+    return;
+  }
 
   // 1. 本地 ./ocr/ 语言包与运行时 + 6国小语种/JSZip CDN：Cache-First（首次下载后永久缓存，省流量且离线秒开）
   const isOcrOrCdnAsset =
