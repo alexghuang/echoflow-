@@ -145,13 +145,69 @@
     modal.classList.add('show');
   }
 
+    // 4. 微信内置浏览器顶部轻量引导条（防杀后台 + 完整音频/离线体验提示）
+  function initWechatGuideBanner() {
+    var ua = (navigator && navigator.userAgent) ? navigator.userAgent.toLowerCase() : '';
+    if (ua.indexOf('micromessenger') === -1) return;
+    try {
+      if (sessionStorage.getItem('echoflow_wx_tip_closed') === '1') return;
+    } catch (e) {}
+
+    if (document.getElementById('wxGuideBanner')) return;
+
+    var lang =
+      (window.EchoI18n && typeof window.EchoI18n.getLang === 'function'
+        ? window.EchoI18n.getLang()
+        : '') || CONFIG.defaultLang;
+    var isZh = lang === 'zh';
+
+    var banner = document.createElement('div');
+    banner.id = 'wxGuideBanner';
+    banner.style.cssText =
+      'background: var(--accent-light); border: 1px solid var(--accent); color: var(--text-main); ' +
+      'border-radius: 12px; padding: 9px 12px; margin-bottom: 12px; font-size: 12px; line-height: 1.45; ' +
+      'display: flex; align-items: center; justify-content: space-between; gap: 10px;';
+
+    var textSpan = document.createElement('span');
+    textSpan.textContent = isZh
+      ? '💡 微信内易被限制后台播放与下载，建议点击右上角「···」选择在默认浏览器中打开 ↗'
+      : '💡 For uninterrupted background audio & offline install, tap "···" at top-right and open in your system browser ↗';
+
+    var closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.textContent = '×';
+    closeBtn.setAttribute('aria-label', 'Close');
+    closeBtn.style.cssText =
+      'border: none; background: transparent; color: var(--text-sub); font-size: 18px; ' +
+      'line-height: 1; cursor: pointer; padding: 0 4px; flex-shrink: 0;';
+    closeBtn.onclick = function () {
+      banner.remove();
+      try {
+        sessionStorage.setItem('echoflow_wx_tip_closed', '1');
+      } catch (e) {}
+    };
+
+    banner.appendChild(textSpan);
+    banner.appendChild(closeBtn);
+
+    var container = document.querySelector('.container');
+    if (container && container.firstChild) {
+      container.insertBefore(banner, container.firstChild);
+    }
+  }
+
   window.EchoSiteConfig = CONFIG;
   window.syncEchoFlowFooter = renderFooterActions;
 
   syncSeoTags();
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', renderFooterActions);
+    document.addEventListener('DOMContentLoaded', function () {
+      renderFooterActions();
+      initWechatGuideBanner();
+    });
   } else {
     renderFooterActions();
+    initWechatGuideBanner();
   }
 })();
+
