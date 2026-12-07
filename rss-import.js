@@ -5,6 +5,15 @@
  * 2. 语言切换仅更新 UI 文案，绝不清空当前 RSS 列表或篡改预置源
  * 3. localStorage 存储 Key 带有域名标识 (_cn / _en)，双站互不串扰
  */
+
+// 强制线上 HTTP 自动跳转 HTTPS，防止 iOS/移动端内核拦截跨域代理请求
+(function () {
+  var h = window.location.hostname;
+  if (window.location.protocol === 'http:' && h && h !== 'localhost' && h !== '127.0.0.1' && h.indexOf('192.168.') !== 0) {
+    window.location.replace('https:' + window.location.href.substring(5));
+  }
+})();
+
 (function () {
   var DOMAIN_CN_MAIN = ['xingzheji', 'com'].join('.');
   var DOMAIN_EN_MAIN = ['alexghuang', 'com'].join('.');
@@ -17,6 +26,8 @@
   var MAX_ITEMS = 50;                     // 单源最多加载 50 条
   var FETCH_TIMEOUT_MS = 35000;           // 35 秒超时保护
 
+  
+  
   // 铁律 1：区域配置只看域名（优先读取 site-config.js 的判定结果）
   function isChinaZone() {
     if (window.EchoSiteConfig && typeof window.EchoSiteConfig.isXingzhe === 'boolean') {
