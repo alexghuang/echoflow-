@@ -1,4 +1,4 @@
-const CACHE_NAME = 'echoflow-v2.3.11';
+const CACHE_NAME = 'echoflow-v2.3.17';
 
 const CDN_HOSTS = [
   ['cdn', 'jsdelivr', 'net'].join('.'),
@@ -15,6 +15,7 @@ const CORE_ASSETS = [
   './',
   './index.html',
   './style.css',
+  './site-config.js',
   './i18n.js',
   './app.js',
   './tts-ocr.js',

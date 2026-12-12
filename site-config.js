@@ -65,12 +65,15 @@
       homeLink.textContent = isZh ? CONFIG.homeLabelZh : CONFIG.homeLabelEn;
     }
 
-    if (tipBtn) {
-      if (CONFIG.isXingzhe) {
+        if (tipBtn) {
+      var hasZhTip = !!(CONFIG.wechatQrSrc || CONFIG.alipayQrSrc || CONFIG.afdianUrl);
+      if (CONFIG.isXingzhe && hasZhTip) {
         tipBtn.style.display = 'inline-flex';
-        tipBtn.textContent = isZh ? '🍵 请我喝杯茶' : '🍵 Buy me a tea';
+        tipBtn.textContent = isZh
+          ? '喜欢这个小工具·支持作者喝杯茶'
+          : 'Helpful tool · Buy me a tea';
         tipBtn.onclick = openZhTipModal;
-      } else if (CONFIG.buyMeCoffeeUrl) {
+      } else if (!CONFIG.isXingzhe && CONFIG.buyMeCoffeeUrl) {
         tipBtn.style.display = 'inline-flex';
         tipBtn.textContent = isZh ? '☕ 请我喝杯咖啡' : '☕ Buy me a coffee';
         tipBtn.onclick = function () {
@@ -81,6 +84,7 @@
         tipBtn.onclick = null;
       }
     }
+
   }
 
   // 3. 中文赞赏弹窗（纯前端、零后端）
@@ -92,7 +96,7 @@
       modal.className = 'modal-mask';
       modal.innerHTML =
         '<div class="modal-box" style="max-width:380px;">' +
-          '<div class="modal-title">🍵 请我喝杯茶</div>' +
+          '<div class="modal-title">🍵 喜欢这个小工具·支持作者喝杯茶</div>' +
           '<div class="modal-desc">所有核心功能完全免费且本地运行，感谢你的支持与鼓励！</div>' +
           '<div id="zhTipBody" style="display:grid;grid-template-columns:1fr;gap:10px;margin-bottom:14px;"></div>' +
           '<div class="modal-actions">' +

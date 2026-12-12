@@ -1545,6 +1545,77 @@ body {
   text-overflow: ellipsis;
 }
 
+
+/* ==================== 进度条自由拖动增强 ==================== */
+.progress-wrap,
+.bottom-dock-wrap .progress-wrap {
+  position: relative;
+  width: 100%;
+  height: 20px;
+  background: transparent;
+  overflow: visible;
+  margin-bottom: 10px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  display: flex;
+  align-items: center;
+}
+
+.progress-wrap::before,
+.bottom-dock-wrap .progress-wrap::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  height: 7px;
+  border-radius: 999px;
+  background: var(--border);
+}
+
+.progress-wrap:active,
+.progress-wrap.scrubbing,
+.bottom-dock-wrap .progress-wrap:active,
+.bottom-dock-wrap .progress-wrap.scrubbing {
+  cursor: grabbing;
+}
+
+.progress-bar,
+.bottom-dock-wrap .progress-bar {
+  position: relative;
+  z-index: 1;
+  height: 7px;
+  border-radius: 999px;
+  transition: none;
+}
+
+.progress-thumb {
+  position: relative;
+  z-index: 2;
+  width: 14px;
+  height: 14px;
+  margin-left: -7px;
+  border-radius: 50%;
+  background: var(--primary);
+  border: 2px solid var(--card);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  pointer-events: none;
+  flex-shrink: 0;
+  transition: transform 0.12s ease, background-color 0.12s ease;
+}
+
+.progress-bar.shadowing-bar + .progress-thumb {
+  background: var(--shadowing-bar);
+}
+
+.progress-wrap:hover .progress-thumb,
+.progress-wrap.scrubbing .progress-thumb {
+  transform: scale(1.22);
+}
+
+
 /* Tab 2 单词点击收词高亮样式 */
 .tts-word {
   cursor: pointer;
